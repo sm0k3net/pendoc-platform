@@ -994,7 +994,7 @@ Rules:
           </div>
 
           <div className="space-y-1.5 md:col-span-4">
-            <Label className="text-xs flex items-center gap-1.5"><Settings2 className="h-3.5 w-3.5" /> Controls</Label>
+            <Label className="text-xs flex items-center gap-1.5"><Settings2 className="h-3.5 w-3.5" /> {ru ? 'Действия' : 'Controls'}</Label>
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={clearConversation}>
                 <RefreshCcw className="h-4 w-4 mr-2" />
@@ -1011,14 +1011,14 @@ Rules:
         <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen}>
           <CollapsibleTrigger asChild>
             <Button variant="ghost" size="sm" className="w-full justify-between text-xs text-muted-foreground h-7 px-2">
-              <span className="flex items-center gap-1.5"><Database className="h-3.5 w-3.5" /> Context & Template Settings</span>
+              <span className="flex items-center gap-1.5"><Database className="h-3.5 w-3.5" /> {ru ? 'Контекст и шаблон' : 'Context & Template Settings'}</span>
               {settingsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="grid md:grid-cols-12 gap-3 pt-2 pb-1">
               <div className="space-y-2 md:col-span-4">
-                <Label htmlFor="assistant-template" className="text-xs">Context Template</Label>
+                <Label htmlFor="assistant-template" className="text-xs">{ru ? 'Шаблон контекста' : 'Context Template'}</Label>
                 <Select value={selectedTemplate} onValueChange={setSelectedTemplate}>
                   <SelectTrigger id="assistant-template">
                     <SelectValue />
@@ -1038,13 +1038,13 @@ Rules:
                 )}
                 {selectedTemplate !== 'none' && (
                   <Button type="button" variant="outline" size="sm" onClick={loadTemplateIntoContext}>
-                    Load to custom context
+                    {ru ? 'Редактировать шаблон' : 'Load to custom context'}
                   </Button>
                 )}
               </div>
 
               <div className="space-y-2 md:col-span-8">
-                <Label className="text-xs">Additional Custom Context</Label>
+                <Label className="text-xs">{ru ? 'Дополнительный контекст' : 'Additional Custom Context'}</Label>
                 <Textarea
                   value={customContext}
                   onChange={(e) => setCustomContext(e.target.value)}
@@ -1059,11 +1059,11 @@ Rules:
         {/* Quick prompt chips */}
         <div className="flex flex-wrap gap-1.5">
           {[
-            { label: '🔍 Summarize critical findings', prompt: 'Summarize all critical and high severity findings in the selected project scope, grouped by category.' },
-            { label: '📄 Draft executive summary', prompt: 'Draft an executive summary for the current pentest engagement, suitable for a non-technical audience.' },
-            { label: '🛡️ Top remediation priorities', prompt: 'List the top 5 remediation priorities based on risk, exploitability, and business impact.' },
-            { label: '📊 Risk overview table', prompt: 'Create an HTML table with all open vulnerabilities showing title, severity, CVSS score, and status.' },
-            { label: 'Evidence gaps', prompt: 'List findings with missing evidence or remediation guidance in the selected scope.' },
+            { label: ru ? 'Критические находки' : 'Summarize critical findings', prompt: ru ? 'Сгруппируй критические и высокие риски в выбранном проекте по категориям.' : 'Summarize all critical and high severity findings in the selected project scope, grouped by category.' },
+            { label: ru ? 'Резюме для руководства' : 'Draft executive summary', prompt: ru ? 'Подготовь резюме результатов проверки для руководства.' : 'Draft an executive summary for the current pentest engagement, suitable for a non-technical audience.' },
+            { label: ru ? 'Очередность исправлений' : 'Top remediation priorities', prompt: ru ? 'Предложи пять приоритетных исправлений с учётом риска и влияния на бизнес.' : 'List the top 5 remediation priorities based on risk, exploitability, and business impact.' },
+            { label: ru ? 'Таблица рисков' : 'Risk overview table', prompt: ru ? 'Составь таблицу открытых находок с названием, уровнем риска, CVSS и статусом.' : 'Create an HTML table with all open vulnerabilities showing title, severity, CVSS score, and status.' },
+            { label: ru ? 'Пробелы в доказательствах' : 'Evidence gaps', prompt: ru ? 'Перечисли находки, для которых отсутствуют доказательства или рекомендации по исправлению.' : 'List findings with missing evidence or remediation guidance in the selected scope.' },
           ].map(({ label, prompt: p }) => (
             <button
               key={label}
@@ -1084,7 +1084,7 @@ Rules:
                 <div className="text-center py-8 text-muted-foreground space-y-2">
                   <Bot className="h-10 w-10 mx-auto opacity-20" />
                   <p className="text-sm font-medium">{ru ? 'Начать диалог' : 'Start a conversation'}</p>
-                  <p className="text-xs max-w-sm mx-auto">Ask the assistant to summarize findings, draft HTML reports, create executive tables, or create project folders and files. Use the quick prompts above to get started.</p>
+                  <p className="text-xs max-w-sm mx-auto">{ru ? 'Выберите подсказку или напишите, какую сводку или отчёт нужно подготовить.' : 'Ask the assistant to summarize findings, draft HTML reports, create executive tables, or create project folders and files. Use the quick prompts above to get started.'}</p>
                 </div>
               ) : (
                 messages.map((m, idx) => (
@@ -1172,7 +1172,7 @@ Rules:
               id="assistant-message"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Ask about the selected findings or describe the report you need…"
+              placeholder={ru ? 'Спросите о находках или опишите нужный отчёт…' : 'Ask about the selected findings or describe the report you need…'}
               className="min-h-[76px]"
             />
             <Button className="w-full sm:w-auto" onClick={sendMessage} disabled={sending || !prompt.trim()}>
@@ -1186,11 +1186,11 @@ Rules:
           <div className="text-xs text-muted-foreground flex items-start sm:items-center gap-2">
             <FolderPlus className="h-3.5 w-3.5" />
             <FilePlus className="h-3.5 w-3.5" />
-            Assistant can create folders/files automatically in selected project when requested.
+            {ru ? 'По вашему запросу ассистент может создавать папки и файлы в выбранном проекте.' : 'Assistant can create folders/files automatically in selected project when requested.'}
           </div>
           <Button variant="outline" className="w-full sm:w-auto" onClick={copyLastAssistantMessage} disabled={!messages.some((message) => message.role === 'assistant')}>
             {copied ? <Check className="h-4 w-4 mr-2" /> : <Copy className="h-4 w-4 mr-2" />}
-            Copy Last Reply
+            {ru ? 'Скопировать ответ' : 'Copy Last Reply'}
           </Button>
         </div>
       </DialogContent>
