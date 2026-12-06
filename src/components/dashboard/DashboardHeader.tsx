@@ -24,7 +24,7 @@ interface DashboardHeaderProps {
 
 export function DashboardHeader({ mobileMenuButton, contextLabel, onSelectWorkspaceView }: DashboardHeaderProps) {
   const { user, signOut } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const navigate = useNavigate();
 
   const handleSignOut = async () => {
@@ -40,14 +40,14 @@ export function DashboardHeader({ mobileMenuButton, contextLabel, onSelectWorksp
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5 min-w-0">
             {mobileMenuButton}
-            <div className="p-1 rounded-lg bg-primary/10 shadow-sm shadow-primary/10">
+            <div className="hidden sm:block p-1 rounded-lg bg-primary/10 shadow-sm shadow-primary/10">
               <Shield className="h-5 w-5 text-primary" />
             </div>
             <div className="min-w-0">
               <div className="font-bold text-base tracking-tight truncate hidden sm:block">{t.landing.title}</div>
               <div className="font-bold text-base tracking-tight truncate sm:hidden">PenDoc</div>
               <div className="hidden sm:block text-[11px] text-muted-foreground">
-                {t.ui?.workspace || 'Workspace'} command center
+                {t.ui?.workspace || 'Workspace'}
               </div>
             </div>
             {contextLabel && (
@@ -65,17 +65,17 @@ export function DashboardHeader({ mobileMenuButton, contextLabel, onSelectWorksp
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
+        <div className="flex items-center gap-0 sm:gap-1.5 shrink-0 self-start sm:self-center">
+        {onSelectWorkspaceView && (
+          <WorkspaceAssistantDialog trigger={
+            <Button variant="outline" size="sm" aria-label={language === 'ru' ? 'Ассистент' : 'Assistant'} className="gap-2 px-2 sm:px-3">
+              <Bot className="h-4 w-4 text-primary" />
+              <span className="hidden lg:inline">{language === 'ru' ? 'Ассистент' : 'Assistant'}</span>
+            </Button>
+          } />
+        )}
         {onSelectWorkspaceView && (
           <div className="hidden lg:flex items-center gap-0.5 mr-1">
-            <WorkspaceAssistantDialog
-              trigger={
-                <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
-                  <Bot className="h-4 w-4 mr-1.5" />
-                  Assistant
-                </Button>
-              }
-            />
             <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => navigate('/api-docs')}>
               <BookOpen className="h-4 w-4 mr-1.5" />
               API
@@ -94,24 +94,12 @@ export function DashboardHeader({ mobileMenuButton, contextLabel, onSelectWorksp
         {onSelectWorkspaceView && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="inline-flex lg:hidden text-muted-foreground hover:text-foreground">
-                Workspace
-                <ChevronDown className="h-4 w-4 ml-1.5" />
+              <Button variant="ghost" size="sm" aria-label={t.ui?.workspace} className="inline-flex px-1.5 lg:hidden text-muted-foreground hover:text-foreground">
+                <span className="hidden sm:inline">{t.ui?.workspace}</span>
+                <ChevronDown className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem asChild>
-                <div>
-                  <WorkspaceAssistantDialog
-                    trigger={
-                      <button className="w-full flex items-center text-sm">
-                        <Bot className="h-4 w-4 mr-2" />
-                        Assistant
-                      </button>
-                    }
-                  />
-                </div>
-              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => navigate('/api-docs')}>
                 <BookOpen className="mr-2 h-4 w-4" />
                 API
@@ -138,7 +126,7 @@ export function DashboardHeader({ mobileMenuButton, contextLabel, onSelectWorksp
         
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+            <Button variant="ghost" aria-label={language === 'ru' ? 'Меню аккаунта' : 'Account menu'} className="relative h-8 w-8 rounded-full">
               <Avatar className="h-8 w-8">
                 <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
                   {initials}

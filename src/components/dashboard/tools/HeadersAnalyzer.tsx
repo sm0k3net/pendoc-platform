@@ -376,19 +376,27 @@ function generateMarkdownReport(headerResults: HeaderCheckResult[], cookieResult
   const pass = headerResults.filter(r => r.status === 'pass').length;
   const fail = headerResults.filter(r => r.status === 'fail' || r.status === 'missing').length;
   const warn = headerResults.filter(r => r.status === 'warn').length;
-  md += `## Summary\n\n`;
+  md += `## Assessment summary\n\n`;
   md += `| Metric | Count |\n|--------|-------|\n`;
   md += `| ✅ Pass | ${pass} |\n`;
   md += `| ❌ Fail/Missing | ${fail} |\n`;
   md += `| ⚠️ Warning | ${warn} |\n\n`;
+
+  const actionItems = headerResults.filter(result => result.status !== 'pass');
+  if (actionItems.length) {
+    md += '## Remediation checklist\n\n';
+    for (const item of actionItems) {
+      md += `- [ ] **${item.header}** (${item.severity}) — ${item.recommendation}\n`;
+    }
+    md += '\n';
+  }
 
   // Header Results
   md += '## Security Headers\n\n';
   md += '| Status | Header | Severity | Finding |\n';
   md += '|--------|--------|----------|----------|\n';
   for (const r of headerResults) {
-    const icon = r.status === 'pass' ? '✅' : r.status === 'warn' ? '⚠️' : '❌';
-    md += `| ${icon} | ${r.header} | ${r.severity.toUpperCase()} | ${r.recommendation} |\n`;
+    md += `| ${r.status} | ${r.header} | ${r.severity.toUpperCase()} | ${r.recommendation} |\n`;
   }
   md += '\n';
 

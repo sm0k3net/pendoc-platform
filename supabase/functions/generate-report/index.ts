@@ -793,9 +793,9 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
   const htmlLang = lang === 'ru' ? 'ru' : 'en';
   
   const sortedVulns = [...vulnerabilities].sort((a, b) => {
-    const sevDiff = (severityOrder[a.severity] || 5) - (severityOrder[b.severity] || 5);
+    const sevDiff = (severityOrder[a.severity] ?? 5) - (severityOrder[b.severity] ?? 5);
     if (sevDiff !== 0) return sevDiff;
-    return (likelihoodOrder[a.likelihood] || 2) - (likelihoodOrder[b.likelihood] || 2);
+    return (likelihoodOrder[a.likelihood] ?? 2) - (likelihoodOrder[b.likelihood] ?? 2);
   });
 
   const stats = {
@@ -846,10 +846,6 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
   });
   const brandMonogram = getBrandMonogram(assessorCompanyName || 'PenDoc');
   const targetBrandMonogram = getBrandMonogram(targetCompanyName || project.name || 'Client');
-  const findingsPageEstimate = Math.max(1, Math.ceil(sortedVulns.length / 2));
-  const methodologyStartPage = 7 + findingsPageEstimate;
-  const remediationStartPage = methodologyStartPage + 1;
-  const toolsStartPage = remediationStartPage + 1;
   const topFindings = sortedVulns.slice(0, 5);
   const usedStandards = getUsedStandards(project, owaspCategories as string[], lang);
   const engagementModels = [
@@ -862,7 +858,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
       ref: `V-${String(index + 1).padStart(3, '0')}`,
       priority: getPriorityMeta(vulnerability, lang),
     }))
-    .sort((a, b) => b.priority.score - a.priority.score || (severityOrder[a.vulnerability.severity] || 5) - (severityOrder[b.vulnerability.severity] || 5));
+    .sort((a, b) => b.priority.score - a.priority.score || (severityOrder[a.vulnerability.severity] ?? 5) - (severityOrder[b.vulnerability.severity] ?? 5));
   const remediationStats = prioritizedFindings.reduce(
     (acc, item) => {
       acc[item.priority.key] += 1;
@@ -1525,6 +1521,15 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
         background: #ffffff;
       }
     }
+    .toc-item { text-decoration: none; }
+    .toc-item:hover .toc-item-title { text-decoration: underline; }
+    td, .vuln-card { overflow-wrap: anywhere; }
+    @media print {
+      .vuln-card.no-break { break-inside: auto; page-break-inside: auto; overflow: visible; }
+      h1, h2, h3, .vuln-header { break-after: avoid; }
+      tr { break-inside: avoid; }
+      pre { white-space: pre-wrap; }
+    }
   </style>
 </head>
 <body>
@@ -1597,14 +1602,14 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
       <div class="section-shell">
         <h1>${t.tableOfContents}</h1>
         <div class="toc">
-          <div class="toc-item"><div class="toc-item-text"><span class="toc-item-number">1</span><span class="toc-item-title">${t.projectOverview}</span><span class="toc-item-rule"></span></div><span class="toc-item-page">3</span></div>
-          <div class="toc-item"><div class="toc-item-text"><span class="toc-item-number">2</span><span class="toc-item-title">${t.scopeOfWork}</span><span class="toc-item-rule"></span></div><span class="toc-item-page">3</span></div>
-          <div class="toc-item"><div class="toc-item-text"><span class="toc-item-number">3</span><span class="toc-item-title">${t.executiveSummary}</span><span class="toc-item-rule"></span></div><span class="toc-item-page">4</span></div>
-          <div class="toc-item"><div class="toc-item-text"><span class="toc-item-number">4</span><span class="toc-item-title">${t.severityLikelihoodDefinitions}</span><span class="toc-item-rule"></span></div><span class="toc-item-page">5</span></div>
-          <div class="toc-item"><div class="toc-item-text"><span class="toc-item-number">5</span><span class="toc-item-title">${t.detailedFindings}</span><span class="toc-item-rule"></span></div><span class="toc-item-page">6</span></div>
-          <div class="toc-item"><div class="toc-item-text"><span class="toc-item-number">6</span><span class="toc-item-title">${t.testingMethodology}</span><span class="toc-item-rule"></span></div><span class="toc-item-page">${methodologyStartPage}</span></div>
-          <div class="toc-item"><div class="toc-item-text"><span class="toc-item-number">7</span><span class="toc-item-title">${t.remediationPriority}</span><span class="toc-item-rule"></span></div><span class="toc-item-page">${remediationStartPage}</span></div>
-          <div class="toc-item"><div class="toc-item-text"><span class="toc-item-number">8</span><span class="toc-item-title">${t.toolsUsed}</span><span class="toc-item-rule"></span></div><span class="toc-item-page">${toolsStartPage}</span></div>
+          <a class="toc-item" href="#section-1"><span class="toc-item-text"><span class="toc-item-number">1</span><span class="toc-item-title">${t.projectOverview}</span></span></a>
+          <a class="toc-item" href="#section-2"><span class="toc-item-text"><span class="toc-item-number">2</span><span class="toc-item-title">${t.scopeOfWork}</span></span></a>
+          <a class="toc-item" href="#section-3"><span class="toc-item-text"><span class="toc-item-number">3</span><span class="toc-item-title">${t.executiveSummary}</span></span></a>
+          <a class="toc-item" href="#section-4"><span class="toc-item-text"><span class="toc-item-number">4</span><span class="toc-item-title">${t.severityLikelihoodDefinitions}</span></span></a>
+          <a class="toc-item" href="#section-5"><span class="toc-item-text"><span class="toc-item-number">5</span><span class="toc-item-title">${t.detailedFindings}</span></span></a>
+          <a class="toc-item" href="#section-6"><span class="toc-item-text"><span class="toc-item-number">6</span><span class="toc-item-title">${t.testingMethodology}</span></span></a>
+          <a class="toc-item" href="#section-7"><span class="toc-item-text"><span class="toc-item-number">7</span><span class="toc-item-title">${t.remediationPriority}</span></span></a>
+          <a class="toc-item" href="#section-8"><span class="toc-item-text"><span class="toc-item-number">8</span><span class="toc-item-title">${t.toolsUsed}</span></span></a>
         </div>
       </div>
     </section>
@@ -1612,7 +1617,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
     <!-- Section 1 & 2: Project Overview and Scope -->
     <section class="report-section">
     <div class="section-shell">
-    <h1>1. ${t.projectOverview}</h1>
+    <h1 id="section-1">1. ${t.projectOverview}</h1>
     <p class="lead-copy">${project.description ? escapeHtml(project.description) : t.projectOverviewDescription}</p>
     
     <table>
@@ -1658,7 +1663,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
     ` : ''}
 
     <!-- Section 2: Scope of Work -->
-    <h1>2. ${t.scopeOfWork}</h1>
+    <h1 id="section-2">2. ${t.scopeOfWork}</h1>
     <p>${t.scopeDescription}</p>
     
     <div class="scope-grid">
@@ -1728,7 +1733,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
     <!-- Section 3: Executive Summary -->
     <section class="report-section">
     <div class="section-shell">
-    <h1>3. ${t.executiveSummary}</h1>
+    <h1 id="section-3">3. ${t.executiveSummary}</h1>
     <div class="executive-summary-intro">
       <p>${t.executiveSummaryDescription} <strong>${stats.total} ${t.vulnerabilitiesIdentified}</strong></p>
       <p style="margin-top:10px;">${t.executiveRiskStatement}</p>
@@ -1737,17 +1742,17 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
       <div class="summary-highlight-card">
         <div class="summary-highlight-label">${t.critical}</div>
         <div class="summary-highlight-value" style="color:#dc2626;">${stats.critical}</div>
-        <div class="summary-highlight-copy">Immediate remediation recommended for issues with the highest likelihood of material impact.</div>
+        <div class="summary-highlight-copy">${lang === 'ru' ? 'Первоочередные меры по снижению критических рисков.' : 'Immediate remediation recommended for issues with the highest likelihood of material impact.'}</div>
       </div>
       <div class="summary-highlight-card">
         <div class="summary-highlight-label">${t.high}</div>
         <div class="summary-highlight-value" style="color:#ea580c;">${stats.high}</div>
-        <div class="summary-highlight-copy">Priority findings that should be addressed in the first remediation wave.</div>
+        <div class="summary-highlight-copy">${lang === 'ru' ? 'Находки высокого риска для первого этапа исправлений.' : 'Priority findings that should be addressed in the first remediation wave.'}</div>
       </div>
       <div class="summary-highlight-card">
         <div class="summary-highlight-label">${t.total}</div>
         <div class="summary-highlight-value" style="color:var(--primary-color);">${stats.total}</div>
-        <div class="summary-highlight-copy">Confirmed findings included in this engagement and reflected throughout the report.</div>
+        <div class="summary-highlight-copy">${lang === 'ru' ? 'Все находки, включённые в этот отчёт.' : 'Confirmed findings included in this engagement and reflected throughout the report.'}</div>
       </div>
     </div>
 
@@ -1778,7 +1783,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
 
     <div class="summary-note">
       <strong>${t.rulesOfEngagementSummary}:</strong>
-      <span style="margin-left:6px;">${project.rules_of_engagement ? escapeHtml(project.rules_of_engagement) : escapeHtml(lang === 'ru' ? 'Тестирование проводилось в согласованных рамках проекта и только в пределах утверждённой области.' : 'Testing was conducted within the agreed project boundaries and only against the approved in-scope assets.')}</span>
+      <span style="margin-left:6px;">${project.rules_of_engagement ? escapeHtml(project.rules_of_engagement) : t.notSpecified}</span>
     </div>
     
     <h2>3.1 ${t.vulnerabilityStatistics}</h2>
@@ -1886,7 +1891,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
       </tr>
       ${sortedVulns.map((v, i) => `
       <tr>
-        <td><strong>V-${String(i + 1).padStart(3, '0')}</strong></td>
+        <td><a href="#finding-${i + 1}">V-${String(i + 1).padStart(3, '0')}</a></td>
         <td>${escapeHtml(v.title)}</td>
         <td><span class="severity-badge" style="background: ${getSeverityBg(v.severity)}; color: ${getSeverityColor(v.severity)};">${getSeverityLabel(v.severity, lang)}</span></td>
         <td>${v.owasp_item ? escapeHtml(v.owasp_item) : '-'}</td>
@@ -1955,7 +1960,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
     <!-- Section 4: Severity & Likelihood Definitions -->
     <section class="report-section">
     <div class="section-shell">
-    <h1>4. ${t.severityLikelihoodDefinitions}</h1>
+    <h1 id="section-4">4. ${t.severityLikelihoodDefinitions}</h1>
     
     <h2>4.1 ${t.severityLevels}</h2>
     <table>
@@ -2016,11 +2021,11 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
     <!-- Section 5: Detailed Findings -->
     <section class="report-section">
     <div class="section-shell">
-    <h1>5. ${t.detailedFindings}</h1>
+    <h1 id="section-5">5. ${t.detailedFindings}</h1>
     <p class="lead-copy">${t.detailedFindingsDescription}</p>
     
     ${sortedVulns.map((vuln, index) => `
-    <div class="vuln-card vuln-card-${(vuln.severity || 'info').toLowerCase()} no-break">
+    <div id="finding-${index + 1}" class="vuln-card vuln-card-${(vuln.severity || 'info').toLowerCase()} no-break">
       <div class="vuln-header">
         <span class="vuln-ref">V-${String(index + 1).padStart(3, '0')}</span>
         <span class="vuln-title">${escapeHtml(vuln.title)}</span>
@@ -2099,7 +2104,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
     <!-- Section 6: Testing Methodology -->
     <section class="report-section">
     <div class="section-shell">
-    <h1>6. ${t.testingMethodology}</h1>
+    <h1 id="section-6">6. ${t.testingMethodology}</h1>
     <p class="lead-copy">${t.testingMethodologyDescription}</p>
     
     <h2>6.1 ${t.assessmentApproach}</h2>
@@ -2186,7 +2191,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
     <!-- Section 7: Remediation Priority -->
     <section class="report-section">
     <div class="section-shell">
-    <h1>7. ${t.remediationPriority}</h1>
+    <h1 id="section-7">7. ${t.remediationPriority}</h1>
     <p class="lead-copy">${t.remediationPriorityDescription}</p>
     <div class="summary-note">${t.prioritizedBy}</div>
     <div class="priority-grid">
@@ -2238,7 +2243,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
     <!-- Section 8: Tools Used -->
     <section class="report-section">
     <div class="section-shell">
-    <h1>8. ${t.toolsUsed}</h1>
+    <h1 id="section-8">8. ${t.toolsUsed}</h1>
     <p class="lead-copy">${t.toolsUsedDescription}</p>
     
     <table>
@@ -2351,19 +2356,19 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Fetch vulnerabilities - exclude non-active statuses from reports
-    const { data: vulnerabilities } = await supabaseClient
-      .from('vulnerabilities')
-      .select('*')
-      .eq('project_id', projectId)
-      .eq('user_id', user.id)
-      .not('status', 'in', '(false_positive,fixed,accepted,ignored)')
-      .order('severity', { ascending: true });
+    const vulnerabilities: Vulnerability[] = [];
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabaseClient.from('vulnerabilities').select('*')
+        .eq('project_id', projectId).eq('user_id', user.id)
+        .not('status', 'in', '(false_positive,fixed,accepted,ignored)')
+        .order('id').range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      vulnerabilities.push(...data);
+      if (data.length < pageSize) break;
+    }
 
-    console.log(`Found ${vulnerabilities?.length || 0} vulnerabilities`);
-
-    // Generate HTML report with language
-    const htmlContent = generateReport(project, vulnerabilities || [], lang);
+    const htmlContent = generateReport(project, vulnerabilities, lang);
 
     // Save report to database
     const reportName = `${project.name} - Report ${new Date().toISOString().split('T')[0]}`;

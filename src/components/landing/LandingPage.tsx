@@ -5,7 +5,6 @@ import {
   BookOpen,
   Bot,
   Bug,
-  CheckCircle,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -16,10 +15,8 @@ import {
   GitCompare,
   Globe,
   Layers,
-  Lock,
   Play,
   Shield,
-  Sparkles,
   Target,
   Upload,
   Users,
@@ -39,7 +36,7 @@ const DEMO_EMAIL = 'info@pendoc.org';
 
 export function LandingPage() {
   const navigate = useNavigate();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const featureIcons = useMemo(
@@ -65,18 +62,11 @@ export function LandingPage() {
     []
   );
 
-  const stats = [
-    { value: '4+', label: 'Scanner Integrations' },
-    { value: 'AI', label: 'Powered Analysis' },
-    { value: '∞', label: 'Projects & Reports' },
-    { value: '100%', label: 'Client Portal' },
-  ];
-
+  const ru = language === 'ru';
   const sectionLinks = [
-    { label: 'Features', href: '#features' },
-    { label: 'AI', href: '#ai-workflows' },
-    { label: 'Workflow', href: '#workflow' },
-    { label: 'Integrations', href: '#integrations' },
+    { label: ru ? 'Возможности' : 'Features', href: '#features' },
+    { label: ru ? 'Рабочий процесс' : 'Workflow', href: '#workflow' },
+    { label: ru ? 'Интеграции' : 'Integrations', href: '#integrations' },
   ];
 
   return (
@@ -114,10 +104,10 @@ export function LandingPage() {
             <LanguageToggle />
             <ThemeToggle />
             <div className="h-5 w-px bg-border mx-1" />
-            <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => navigate('/auth?mode=login')}>
+            <Button variant="ghost" size="sm" className="px-2" onClick={() => navigate('/auth?mode=login')}>
               {t.landing.login}
             </Button>
-            <Button size="sm" onClick={() => navigate('/auth?mode=signup')} className="font-semibold">
+            <Button size="sm" onClick={() => navigate('/auth?mode=signup')} className="hidden sm:inline-flex font-semibold">
               <span className="hidden sm:inline">{t.landing.signup}</span>
               <span className="sm:hidden">{t.landing.nav.start}</span>
             </Button>
@@ -127,65 +117,30 @@ export function LandingPage() {
 
       <main className="flex-1 pt-16">
         {/* Hero */}
-        <section className="relative overflow-hidden py-14 sm:py-20 lg:py-32">
-          <div className="absolute inset-0">
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-primary/8 rounded-full blur-[120px]" />
-            <div className="absolute bottom-0 right-1/4 w-[500px] h-[400px] bg-accent/6 rounded-full blur-[100px]" />
-          </div>
-          <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.015)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.015)_1px,transparent_1px)] bg-[size:60px_60px]" />
-
-          <div className="container mx-auto px-4 relative">
-            <div className="max-w-4xl mx-auto text-center">
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 mb-8 animate-scale-in">
-                <Sparkles className="h-4 w-4 text-primary" />
-                <span className="text-sm font-semibold gradient-cyber">{t.landing.hero.badge}</span>
-              </div>
-
-              <h1 className="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-extrabold mb-4 tracking-tighter leading-[0.9]">
-                <span className="gradient-cyber">{t.landing.hero.headline}</span>
+        <section className="border-b bg-gradient-to-br from-background via-background to-primary/10">
+          <div className="container mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:py-20 lg:grid-cols-[1.25fr_1fr] lg:items-center">
+            <div>
+              <h1 className="max-w-3xl text-4xl font-bold leading-tight tracking-tight sm:text-6xl">
+                {ru ? 'От находки до отчёта для клиента' : 'From first finding to client report'}
               </h1>
-              <p className="text-lg sm:text-xl md:text-2xl lg:text-3xl text-muted-foreground font-medium mb-6 tracking-tight">
-                {t.landing.hero.subheadline}
+              <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
+                {ru ? 'Соберите доказательства, согласуйте приоритеты с командой и передайте заказчику отчёт из одного рабочего пространства.' : 'Collect evidence, agree on remediation priorities with your team, and deliver the assessment from one workspace.'}
               </p>
-
-              <p className="text-sm sm:text-base md:text-lg text-muted-foreground mb-10 max-w-2xl mx-auto leading-relaxed">
-                {t.landing.hero.description}
-              </p>
-
-              <div className="flex flex-col sm:flex-row gap-3 justify-center mb-12 animate-fade-in" style={{ animationDelay: '100ms' }}>
-                <Button size="lg" onClick={() => navigate('/auth?mode=signup')} className="h-12 px-8 text-base font-semibold">
-                  <Play className="mr-2 h-5 w-5" />
-                  {t.landing.hero.primaryCta}
-                  <ArrowRight className="ml-2 h-5 w-5" />
-                </Button>
-                <a href={`mailto:${DEMO_EMAIL}?subject=PenDoc%20Demo%20Request`}>
-                  <Button variant="outline" size="lg" className="h-12 px-8 text-base w-full">
-                    <Lock className="mr-2 h-5 w-5" />
-                    {t.landing.hero.secondaryCta}
-                  </Button>
-                </a>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-muted-foreground animate-fade-in" style={{ animationDelay: '200ms' }}>
-                {t.landing.hero.trustItems.map((item) => (
-                  <div className="flex items-center gap-2" key={item}>
-                    <CheckCircle className="h-4 w-4 text-primary" />
-                    <span>{item}</span>
-                  </div>
-                ))}
+              <div className="mt-7 flex flex-wrap gap-3">
+                <Button asChild size="lg"><Link to="/auth?mode=signup">{t.landing.signup}<ArrowRight /></Link></Button>
+                <Button asChild variant="outline" size="lg"><a href="https://github.com/sm0k3net/pendoc-platform">{ru ? 'Развернуть у себя' : 'Self-host PenDoc'}</a></Button>
               </div>
             </div>
-          </div>
-        </section>
-
-        {/* Stats bar */}
-        <section className="border-y border-border/40 bg-card/40">
-          <div className="container mx-auto px-4">
-            <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-border/40">
-              {stats.map((stat) => (
-                <div key={stat.label} className="py-8 px-4 text-center">
-                  <div className="text-2xl md:text-3xl font-extrabold text-primary mb-1">{stat.value}</div>
-                  <div className="text-xs md:text-sm text-muted-foreground font-medium uppercase tracking-wider">{stat.label}</div>
+            <div className="rounded-2xl border bg-card p-5 shadow-sm sm:p-7">
+              <h2 className="mb-2 text-lg font-semibold">{ru ? 'Работа над проектом' : 'Inside an engagement'}</h2>
+              {[
+                { icon: FolderTree, title: ru ? 'Проект' : 'Project', detail: ru ? 'Область проверки, сроки и команда' : 'Scope, schedule and team' },
+                { icon: FileSearch, title: ru ? 'Находки' : 'Findings', detail: ru ? 'Доказательства, риск и рекомендации' : 'Evidence, risk and remediation' },
+                { icon: FileText, title: ru ? 'Отчёт' : 'Report', detail: ru ? 'HTML, печать в PDF и клиентский портал' : 'HTML, print to PDF and client portal' },
+              ].map(({ icon: Icon, title, detail }) => (
+                <div key={title} className="flex items-center gap-4 border-t py-4 last:pb-0">
+                  <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+                  <div><h3 className="font-medium">{title}</h3><p className="text-sm text-muted-foreground">{detail}</p></div>
                 </div>
               ))}
             </div>

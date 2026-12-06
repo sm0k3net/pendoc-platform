@@ -42,6 +42,16 @@ export function GenerateReportDialog({ projectId, projectName, trigger, onSucces
       return;
     }
 
+    const printWindow = format === 'pdf' ? window.open('', '_blank') : null;
+    if (format === 'pdf' && !printWindow) {
+      toast({ title: language === 'ru' ? 'Разрешите всплывающие окна для печати PDF' : 'Allow pop-ups to print the PDF', variant: 'destructive' });
+      return;
+    }
+    if (printWindow) {
+      printWindow.opener = null;
+      printWindow.document.title = projectName;
+      printWindow.document.body.textContent = t.report.generating;
+    }
     setGenerating(true);
 
     try {
@@ -73,31 +83,25 @@ export function GenerateReportDialog({ projectId, projectName, trigger, onSucces
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${projectName.replace(/[^a-z0-9]/gi, '_')}_report.html`;
+        a.download = `${projectName.replace(/[^\p{L}\p{N}._-]+/gu, '_')}_report.html`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-      } else {
-        // For PDF, open HTML in new window for print
+      } else if (printWindow && !printWindow.closed) {
         const data = await response.json();
-        
-        // Note: Report is already saved to database by the edge function
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-          printWindow.opener = null;
-          printWindow.document.write(standaloneReport(await materializeNoteImages(data.html, true)));
-          printWindow.document.close();
-          printWindow.onload = () => {
-            printWindow.print();
-          };
-        }
+        const printable = standaloneReport(await materializeNoteImages(data.html, true));
+        printWindow.document.open();
+        printWindow.document.write(printable);
+        printWindow.addEventListener('load', () => printWindow.print(), { once: true });
+        printWindow.document.close();
       }
 
       toast({ title: t.report.generated });
       onSuccess?.();
       setOpen(false);
     } catch (error: any) {
+      printWindow?.close();
       toast({
         title: t.report.error,
         description: error.message,
@@ -160,12 +164,12 @@ export function GenerateReportDialog({ projectId, projectName, trigger, onSucces
 
           <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/30 px-3 py-3">
             <div className="space-y-1">
-              <Label className="cursor-pointer">Share in client portal</Label>
+              <Label htmlFor="share-report" className="cursor-pointer">{language === 'ru' ? 'Открыть в клиентском портале' : 'Share in client portal'}</Label>
               <p className="text-xs text-muted-foreground">
-                Off by default. Enable only when this report is ready for client access.
+                {language === 'ru' ? 'Включите, когда отчёт готов к передаче заказчику.' : 'Enable when the report is ready for the client.'}
               </p>
             </div>
-            <Switch checked={shareWithClient} onCheckedChange={setShareWithClient} />
+            <Switch id="share-report" checked={shareWithClient} onCheckedChange={setShareWithClient} />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

@@ -90,9 +90,9 @@ function generateVulnerabilityXml(vulnerabilities: Vulnerability[], projectName:
     xml += `      <owasp_item>${escapeXml(vuln.owasp_item)}</owasp_item>\n`;
     xml += `      <cvss_score>${vuln.cvss_score ?? ''}</cvss_score>\n`;
     xml += `      <tool>${escapeXml(vuln.tool)}</tool>\n`;
-    xml += `      <execution_command><![CDATA[${vuln.execution_command || ''}]]></execution_command>\n`;
-    xml += `      <detailed_description><![CDATA[${vuln.detailed_description || ''}]]></detailed_description>\n`;
-    xml += `      <remediation><![CDATA[${vuln.remediation || ''}]]></remediation>\n`;
+    xml += `      <execution_command>${escapeXml(vuln.execution_command)}</execution_command>\n`;
+    xml += `      <detailed_description>${escapeXml(vuln.detailed_description)}</detailed_description>\n`;
+    xml += `      <remediation>${escapeXml(vuln.remediation)}</remediation>\n`;
     xml += `      <created_at>${vuln.created_at}</created_at>\n`;
     xml += `      <updated_at>${vuln.updated_at}</updated_at>\n`;
     xml += `    </vulnerability>\n`;
@@ -175,12 +175,23 @@ function generateVulnerabilityHtml(vulnerabilities: Vulnerability[], projectName
     .toc-item:last-child { border-bottom: none; }
     .toc-link { color: #94a3b8; text-decoration: none; display: flex; justify-content: space-between; align-items: center; }
     .toc-link:hover { color: #e2e8f0; }
-    @media print { body { background: white; color: black; } .vuln-card { break-inside: avoid; } }
+    body { background: #f8fafc; color: #17283b; overflow-wrap: anywhere; }
+    h1, .toc-title, .section-title { color: #16594d; }
+    .stat, .toc, .vuln-card { background: white; border-color: #cbd5e1; }
+    .vuln-meta, .code-block { background: #f1f5f9; }
+    .meta-item, .meta-item strong, .section-content, .toc-link, .toc-link:hover { color: #334155; }
+    .toc-link:hover { text-decoration: underline; }
+    @media print {
+      body { background: white; padding: 0; }
+      .vuln-card { overflow: visible; }
+      .vuln-header, .section-title { break-after: avoid; }
+      .code-block { white-space: pre-wrap; }
+    }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>🔒 Vulnerability Report</h1>
+    <h1>Vulnerability register</h1>
     <p class="subtitle">Project: ${escapeHtml(projectName)} | Exported: ${new Date().toLocaleString()}</p>
     
     <div class="stats">
@@ -207,13 +218,14 @@ function generateVulnerabilityHtml(vulnerabilities: Vulnerability[], projectName
     </div>
 
     <div class="toc">
-      <div class="toc-title">Table of Contents</div>
+      <div class="toc-title">Finding index</div>
+      ${vulnerabilities.length === 0 ? '<p>No findings recorded for this project.</p>' : ''}
       <ul class="toc-list">
         ${vulnerabilities.map((v, i) => `
           <li class="toc-item">
             <a href="#vuln-${i}" class="toc-link">
               <span>${i + 1}. ${escapeHtml(v.title)}</span>
-              <span class="severity-badge" style="background: ${getSeverityBg(v.severity)}; color: ${getSeverityColor(v.severity)};">${v.severity}</span>
+              <span class="severity-badge" style="background: ${getSeverityBg(v.severity)}; color: ${getSeverityColor(v.severity)};">${escapeHtml(v.severity)}</span>
             </a>
           </li>
         `).join('')}
@@ -226,7 +238,7 @@ function generateVulnerabilityHtml(vulnerabilities: Vulnerability[], projectName
     <div class="vuln-card" id="vuln-${index}">
       <div class="vuln-header">
         <span class="vuln-title">${index + 1}. ${escapeHtml(vuln.title)}</span>
-        <span class="severity-badge" style="background: ${getSeverityBg(vuln.severity)}; color: ${getSeverityColor(vuln.severity)};">${vuln.severity}</span>
+        <span class="severity-badge" style="background: ${getSeverityBg(vuln.severity)}; color: ${getSeverityColor(vuln.severity)};">${escapeHtml(vuln.severity)}</span>
       </div>
       <div class="vuln-meta">
         <span class="meta-item"><strong>Likelihood:</strong> ${vuln.likelihood}</span>
@@ -356,7 +368,10 @@ Deno.serve(async (req) => {
       projectRows('files', '*'),
       projectRows('vulnerabilities', '*'),
     ]);
-    const vulnerabilities = projectVulnerabilities as Vulnerability[];
+    const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+    const vulnerabilities = (projectVulnerabilities as Vulnerability[]).sort((a, b) =>
+      (severityRank[a.severity] ?? 5) - (severityRank[b.severity] ?? 5) || a.id.localeCompare(b.id)
+    );
 
     console.log(`Found ${folders?.length || 0} folders, ${files?.length || 0} files, ${vulnerabilities?.length || 0} vulnerabilities`);
 
@@ -425,7 +440,7 @@ Deno.serve(async (req) => {
     }
 
     // Add vulnerability database
-    if (vulnerabilities && vulnerabilities.length > 0) {
+    {
       // Add JSON format (always included)
       await zipWriter.add(
         'vulnerabilities/vulnerabilities.json',

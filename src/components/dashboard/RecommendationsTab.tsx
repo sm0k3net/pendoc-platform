@@ -1,3 +1,4 @@
+import { formatAnalysisReport } from '@/lib/analysisReport';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -284,7 +285,7 @@ export function RecommendationsTab({ projectId }: RecommendationsTabProps) {
   const handleExportHTML = () => {
     if (!data) return;
 
-    const html = generateHTMLReport(data);
+    const html = formatAnalysisReport(generateHTMLReport(data));
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

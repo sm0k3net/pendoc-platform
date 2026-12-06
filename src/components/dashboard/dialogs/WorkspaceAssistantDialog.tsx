@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Loader2, Send, Sparkles, Check, Copy, RefreshCcw, Upload, X, FolderPlus, FilePlus, Database, Settings2, ChevronDown, ChevronUp, Zap } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
 
 interface ClientItem {
@@ -416,6 +417,9 @@ export function WorkspaceAssistantDialog({ trigger }: WorkspaceAssistantDialogPr
   const { user } = useAuth();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { language } = useLanguage();
+  const ru = language === 'ru';
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const hydratedRef = useRef(false);
 
   const [open, setOpen] = useState(false);
@@ -927,6 +931,7 @@ Rules:
   const loadTemplateIntoContext = () => {
     if (!templateValue) return;
     setCustomContext((prev) => (prev.trim() ? `${templateValue}\n\n${prev}` : templateValue));
+    setSelectedTemplate('none');
     toast({ title: 'Template loaded into custom context' });
   };
 
@@ -943,26 +948,25 @@ Rules:
         )}
       </DialogTrigger>
 
-      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-5xl max-h-[92dvh] p-3 sm:p-6 flex flex-col overflow-hidden">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-5xl max-h-[92dvh] p-4 sm:p-6 flex flex-col overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 flex-wrap">
             <Bot className="h-5 w-5 text-primary" />
-            Workspace AI Assistant
-            <Badge variant="outline" className="ml-1">Persistent</Badge>
-            <Badge variant="secondary">HTML-first</Badge>
+            {ru ? 'Ассистент проекта' : 'Workspace Assistant'}
           </DialogTitle>
+          <DialogDescription>{ru ? 'Выберите клиента и проект для сводки находок или черновика отчёта.' : 'Choose a scope to summarize findings or draft a report.'}</DialogDescription>
         </DialogHeader>
 
         {/* Scope row */}
         <div className="grid md:grid-cols-12 gap-3">
           <div className="space-y-1.5 md:col-span-4">
-            <Label className="text-xs">Client Scope</Label>
+            <Label htmlFor="assistant-client" className="text-xs">{ru ? 'Клиент' : 'Client Scope'}</Label>
             <Select value={selectedClientId} onValueChange={setSelectedClientId}>
-              <SelectTrigger>
+              <SelectTrigger id="assistant-client">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All clients</SelectItem>
+                <SelectItem value="all">{ru ? 'Все клиенты' : 'All clients'}</SelectItem>
                 {clients.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
                     {c.company_name}
@@ -973,13 +977,13 @@ Rules:
           </div>
 
           <div className="space-y-1.5 md:col-span-4">
-            <Label className="text-xs">Project Scope</Label>
+            <Label htmlFor="assistant-project" className="text-xs">{ru ? 'Проект' : 'Project Scope'}</Label>
             <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
-              <SelectTrigger>
+              <SelectTrigger id="assistant-project">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All projects in scope</SelectItem>
+                <SelectItem value="all">{ru ? 'Все проекты в выборке' : 'All projects in scope'}</SelectItem>
                 {filteredProjects.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.name}
@@ -994,7 +998,7 @@ Rules:
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={clearConversation}>
                 <RefreshCcw className="h-4 w-4 mr-2" />
-                Reset
+                {ru ? 'Очистить историю' : 'Reset'}
               </Button>
               <Button variant="outline" onClick={loadWorkspace} disabled={loadingWorkspace} title="Reload workspace context">
                 {loadingWorkspace ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
@@ -1014,9 +1018,9 @@ Rules:
           <CollapsibleContent>
             <div className="grid md:grid-cols-12 gap-3 pt-2 pb-1">
               <div className="space-y-2 md:col-span-4">
-                <Label className="text-xs">Context Template</Label>
+                <Label htmlFor="assistant-template" className="text-xs">Context Template</Label>
                 <Select value={selectedTemplate} onValueChange={setSelectedTemplate}>
-                  <SelectTrigger>
+                  <SelectTrigger id="assistant-template">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1059,12 +1063,12 @@ Rules:
             { label: '📄 Draft executive summary', prompt: 'Draft an executive summary for the current pentest engagement, suitable for a non-technical audience.' },
             { label: '🛡️ Top remediation priorities', prompt: 'List the top 5 remediation priorities based on risk, exploitability, and business impact.' },
             { label: '📊 Risk overview table', prompt: 'Create an HTML table with all open vulnerabilities showing title, severity, CVSS score, and status.' },
-            { label: '🔗 Attack chain analysis', prompt: 'Identify potential attack chains or multi-step exploitation paths from the current findings.' },
+            { label: 'Evidence gaps', prompt: 'List findings with missing evidence or remediation guidance in the selected scope.' },
           ].map(({ label, prompt: p }) => (
             <button
               key={label}
               type="button"
-              onClick={() => setPrompt(p)}
+              onClick={() => { setPrompt(p); composerRef.current?.focus(); }}
               className="text-xs px-2.5 py-1 rounded-full border border-border bg-muted/40 hover:bg-primary/10 hover:border-primary/40 transition-colors text-muted-foreground hover:text-foreground"
             >
               {label}
@@ -1073,13 +1077,13 @@ Rules:
         </div>
 
         {/* Chat window */}
-        <div className="border border-border rounded-lg flex-1 min-h-0 overflow-hidden bg-card/40">
-          <ScrollArea className="h-[38vh] sm:h-[360px]">
+        <div className="border border-border rounded-lg shrink-0 overflow-hidden bg-card/40">
+          <ScrollArea className="h-[26vh] min-h-28 max-h-80">
             <div className="p-4 space-y-3">
               {messages.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground space-y-2">
                   <Bot className="h-10 w-10 mx-auto opacity-20" />
-                  <p className="text-sm font-medium">Start a conversation</p>
+                  <p className="text-sm font-medium">{ru ? 'Начать диалог' : 'Start a conversation'}</p>
                   <p className="text-xs max-w-sm mx-auto">Ask the assistant to summarize findings, draft HTML reports, create executive tables, or create project folders and files. Use the quick prompts above to get started.</p>
                 </div>
               ) : (
@@ -1116,11 +1120,11 @@ Rules:
         </div>
 
         <div className="space-y-2">
-          <Label>Message</Label>
+          <Label htmlFor="assistant-message">{ru ? 'Сообщение' : 'Message'}</Label>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
               <Upload className="h-4 w-4 mr-2" />
-              Upload file
+              {ru ? 'Прикрепить файл' : 'Upload file'}
             </Button>
             <input
               ref={fileInputRef}
@@ -1164,13 +1168,16 @@ Rules:
 
           <div className="flex flex-col sm:flex-row gap-2">
             <Textarea
+              ref={composerRef}
+              id="assistant-message"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Example: Build an HTML executive summary for open critical/high findings and create Reports/Executive with two polished report files."
+              placeholder="Ask about the selected findings or describe the report you need…"
               className="min-h-[76px]"
             />
             <Button className="w-full sm:w-auto" onClick={sendMessage} disabled={sending || !prompt.trim()}>
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {sending ? (ru ? 'Отправка…' : 'Sending…') : (ru ? 'Отправить' : 'Send')}
             </Button>
           </div>
         </div>
@@ -1181,7 +1188,7 @@ Rules:
             <FilePlus className="h-3.5 w-3.5" />
             Assistant can create folders/files automatically in selected project when requested.
           </div>
-          <Button variant="outline" className="w-full sm:w-auto" onClick={copyLastAssistantMessage}>
+          <Button variant="outline" className="w-full sm:w-auto" onClick={copyLastAssistantMessage} disabled={!messages.some((message) => message.role === 'assistant')}>
             {copied ? <Check className="h-4 w-4 mr-2" /> : <Copy className="h-4 w-4 mr-2" />}
             Copy Last Reply
           </Button>

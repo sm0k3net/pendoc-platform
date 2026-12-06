@@ -5,7 +5,7 @@ import { ToolsPanel } from './ToolsPanel';
 import { ServicesPanel } from './LinksPanel';
 import { DataPanel } from './DataPanel';
 import { SelectedItem } from '@/pages/Dashboard';
-import { Wrench, Database, Link } from 'lucide-react';
+import { Wrench, Database, Link, ChevronDown } from 'lucide-react';
 
 interface DashboardSidebarProps {
   onSelectItem: (item: SelectedItem) => void;
@@ -16,22 +16,17 @@ interface DashboardSidebarProps {
 }
 
 export function DashboardSidebar({ onSelectItem, selectedItem, refreshTrigger, onRefresh, selectedProjectId }: DashboardSidebarProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [activeToolTab, setActiveToolTab] = useState<'tools' | 'services'>('tools');
 
   return (
     <div className="h-full min-h-0 flex flex-col bg-sidebar border-r border-sidebar-border overflow-hidden animate-fade-in">
-      <div className="px-3 pt-3 pb-2">
-        <div className="rounded-xl border border-sidebar-border/80 bg-sidebar-accent/40 px-3 py-3 shadow-sm">
-          <div className="text-sm font-semibold text-sidebar-foreground">{t.ui?.workspace || 'Workspace'}</div>
-          <p className="mt-1 text-xs leading-5 text-sidebar-foreground/70">
-            {t.ui?.workspaceDescription || 'Navigate tools, services, and project data from one responsive control surface.'}
-          </p>
-        </div>
-      </div>
-
-      {/* Tools Section */}
-      <div className="border-b border-sidebar-border">
+      <details className="group border-b border-sidebar-border">
+        <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-medium hover:bg-sidebar-accent focus-visible:outline-primary">
+          <Wrench className="h-4 w-4 text-primary" />
+          {language === 'ru' ? 'Инструменты и сервисы' : 'Tools and services'}
+          <ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+        </summary>
         <Tabs value={activeToolTab} onValueChange={(value) => setActiveToolTab(value as 'tools' | 'services')} className="w-full">
           <div className="px-3 pb-3">
             <TabsList className="grid w-full grid-cols-2 h-10 bg-sidebar-accent/50 rounded-xl p-1">
@@ -52,7 +47,7 @@ export function DashboardSidebar({ onSelectItem, selectedItem, refreshTrigger, o
             <ServicesPanel />
           </TabsContent>
         </Tabs>
-      </div>
+      </details>
 
       {/* Data Section */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -61,7 +56,6 @@ export function DashboardSidebar({ onSelectItem, selectedItem, refreshTrigger, o
           <Database className="h-3.5 w-3.5 text-primary" />
           <span className="text-xs font-semibold text-sidebar-foreground uppercase tracking-wider">{t.dashboard.data}</span>
           </div>
-          <span className="text-[10px] text-sidebar-foreground/60">{t.ui?.liveWorkspaceTree || 'Live workspace tree'}</span>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-1 pb-3">
           <DataPanel 
