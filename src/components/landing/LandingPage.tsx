@@ -76,7 +76,7 @@ export function LandingPage() {
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-lg bg-primary/10">
-              <Shield className="h-6 w-6 text-primary" />
+              <img src="/pendoc-mark.svg" alt="" className="h-6 w-6" />
             </div>
             <span className="text-xl font-bold tracking-tight">{t.landing.title}</span>
           </div>

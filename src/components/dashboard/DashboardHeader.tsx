@@ -41,7 +41,7 @@ export function DashboardHeader({ mobileMenuButton, contextLabel, onSelectWorksp
           <div className="flex items-center gap-2.5 min-w-0">
             {mobileMenuButton}
             <div className="hidden sm:block p-1 rounded-lg bg-primary/10 shadow-sm shadow-primary/10">
-              <Shield className="h-5 w-5 text-primary" />
+              <img src="/pendoc-mark.svg" alt="" className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <div className="font-bold text-base tracking-tight truncate hidden sm:block">{t.landing.title}</div>

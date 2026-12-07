@@ -1,3 +1,4 @@
+import { readPages } from '@/lib/readPages';
 import { useState, useEffect, useCallback } from 'react';
 import { Calendar, Users, FileText, FolderOpen, Save, Loader2, Bug, AlertTriangle, Globe, Shield, Upload, X, Plus, Target, Wrench } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -100,7 +101,7 @@ interface Participant {
 }
 
 export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectDashboardProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { toast } = useToast();
   const { handleSupabaseError } = useErrorHandler();
   const [activeTab, setActiveTab] = useState('overview');
@@ -154,6 +155,7 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
         return;
       }
       
+      if (!projectData) throw new Error('Project unavailable');
       if (projectData) {
         const scopeData = projectData.scope as unknown as ProjectScope | null;
         const projectDetails: ProjectDetails = {
@@ -166,7 +168,7 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
           model_external: projectData.model_external as ProjectDetails['model_external'],
           model_internal: projectData.model_internal as ProjectDetails['model_internal'],
           rules_of_engagement: projectData.rules_of_engagement,
-          scope: scopeData || defaultScope,
+          scope: { ...defaultScope, ...scopeData },
           start_date: projectData.start_date,
           end_date: projectData.end_date,
         };
@@ -189,12 +191,8 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
       }
 
       // Fetch file statistics
-      const { data: files, error: filesError } = await supabase
-        .from('files')
-        .select('file_type, mime_type')
-        .eq('project_id', projectId);
-
-      if (filesError) throw filesError;
+      const files = await readPages((start, end) => supabase.from('files').select('file_type, mime_type')
+        .eq('project_id', projectId).order('id').range(start, end));
 
       if (files) {
         const stats: FileStats = { total: files.length, notes: 0, code: 0, images: 0, reports: 0, other: 0 };
@@ -224,7 +222,8 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
         .select('*', { count: 'exact', head: true })
         .eq('project_id', projectId);
 
-      if (!foldersError) {
+      if (foldersError) throw foldersError;
+      {
         setFolderCount(folders || 0);
       }
 
@@ -235,7 +234,8 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
         .eq('resource_type', 'project')
         .eq('resource_id', projectId);
 
-      if (!sharesError && shares) {
+      if (sharesError) throw sharesError;
+      if (shares) {
         setParticipants(shares.map(s => ({ 
           email: s.shared_with_email, 
           permission: s.permission 
@@ -243,14 +243,10 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
       }
 
       // Fetch vulnerability statistics
-      const { data: vulns, error: vulnsError } = await supabase
-        .from('vulnerabilities')
-        .select('severity, status, retest_status')
-        .eq('project_id', projectId);
-
-      if (!vulnsError && vulns) {
-        const activeVulns = vulns.filter(v => !v.status || ['open', 'retest', 'validated'].includes(v.status));
-        const sevStats: VulnStats = { total: activeVulns.length, critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+      const vulns = await readPages((start, end) => supabase.from('vulnerabilities').select('severity, status, retest_status')
+        .eq('project_id', projectId).order('id').range(start, end));
+      {
+        const sevStats: VulnStats = { total: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 };
         const statStats: StatusStats = { open: 0, fixed: 0, accepted: 0, ignored: 0 };
         const retStats: RetestStats = { waiting: 0, completed: 0, no_retest: 0 };
         
@@ -263,6 +259,7 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
           
           // Severity stats - count only for active vulnerabilities
           if (['open', 'retest', 'validated'].includes(status)) {
+            sevStats.total++;
             if (v.severity in sevStats) {
               sevStats[v.severity as keyof Omit<VulnStats, 'total'>]++;
             }
@@ -294,6 +291,10 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
 
   const handleSave = useCallback(async () => {
     if (!project) return;
+    if (startDate && endDate && startDate > endDate) {
+      toast({ title: 'The end date must be on or after the start date.', variant: 'destructive' });
+      return;
+    }
     setSaving(true);
 
     try {
@@ -445,6 +446,8 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
     );
   }
 
+  if (loadError) return <div role="alert" className="p-6 space-y-3"><p>{loadError.message}</p><Button onClick={fetchProjectData}>Retry</Button></div>;
+
   return (
     <ScrollArea className="h-full">
       <div className="p-4 sm:p-6 space-y-6">
@@ -497,6 +500,14 @@ export function ProjectDashboard({ projectId, projectName, onRefresh }: ProjectD
           </div>
 
           <TabsContent value="overview" className="space-y-6 mt-6">
+            <section className="rounded-xl border bg-card p-4 sm:p-5">
+              <h2 className="font-semibold">{language === 'ru' ? 'Сводка проекта' : 'Engagement overview'}</h2>
+              <dl className="mt-4 grid gap-4 sm:grid-cols-3">
+                <div><dt className="text-sm text-muted-foreground">{language === 'ru' ? 'Период проверки' : 'Assessment period'}</dt><dd>{project?.start_date || '—'} → {project?.end_date || '—'}</dd></div>
+                <div><dt className="text-sm text-muted-foreground">{language === 'ru' ? 'Активные критические и высокие риски' : 'Active critical and high findings'}</dt><dd className="text-xl font-semibold">{vulnStats.critical + vulnStats.high}</dd></div>
+                <div><dt className="text-sm text-muted-foreground">{language === 'ru' ? 'Ожидают повторной проверки' : 'Awaiting retest'}</dt><dd className="text-xl font-semibold">{retestStats.waiting}</dd></div>
+              </dl>
+            </section>
             {/* Stats Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               <Card className="bg-card/50">

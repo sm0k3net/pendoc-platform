@@ -1,3 +1,5 @@
+import { DiagramViewer } from '@/components/common/DiagramViewer';
+import { reportDiagram } from '@/lib/diagramImage';
 import { formatAnalysisReport } from '@/lib/analysisReport';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -85,9 +87,6 @@ function sanitizeMermaidLabel(value: string | undefined | null, maxLength = 34) 
     .slice(0, maxLength);
 }
 
-function getMermaidImageUrl(diagram: string) {
-  return `https://mermaid.ink/img/${btoa(unescape(encodeURIComponent(diagram)))}`;
-}
 
 function buildRemediationDiagram(data: RemediationData) {
   const lines: string[] = ['flowchart LR'];
@@ -163,7 +162,6 @@ export function RemediationStrategyTab({ projectId }: RemediationStrategyTabProp
   const [data, setData] = useState<RemediationData | null>(null);
   const [updatingVisibility, setUpdatingVisibility] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [diagramRenderError, setDiagramRenderError] = useState(false);
 
   useEffect(() => {
     loadExistingStrategy();
@@ -280,10 +278,10 @@ export function RemediationStrategyTab({ projectId }: RemediationStrategyTabProp
     }
   };
 
-  const handleExportHTML = () => {
+  const handleExportHTML = async () => {
     if (!data) return;
 
-    const html = formatAnalysisReport(generateHTMLReport(data));
+    const html = formatAnalysisReport(await generateHTMLReport(data));
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -293,7 +291,7 @@ export function RemediationStrategyTab({ projectId }: RemediationStrategyTabProp
     URL.revokeObjectURL(url);
   };
 
-  const generateHTMLReport = (data: RemediationData): string => {
+  const generateHTMLReport = async (data: RemediationData): Promise<string> => {
     const getCategoryColor = (category: string) => {
       const colors: Record<string, string> = {
         'Policy': '#3b82f6',
@@ -336,7 +334,7 @@ export function RemediationStrategyTab({ projectId }: RemediationStrategyTabProp
     const mediumItems = sortedItems.filter((item) => item.severity.toLowerCase() === 'medium').length;
     const immediateWindow = sortedItems.filter((item) => item.timeline.toLowerCase().includes('immediate') || item.timeline.toLowerCase().includes('0')).length;
     const remediationDiagram = buildRemediationDiagram(data);
-    const remediationDiagramUrl = getMermaidImageUrl(remediationDiagram);
+    const image = await reportDiagram(remediationDiagram, 'Remediation program');
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -498,7 +496,7 @@ export function RemediationStrategyTab({ projectId }: RemediationStrategyTabProp
 
     <h1>Remediation Program Map</h1>
     <div class="diagram-shell">
-      <img src="${remediationDiagramUrl}" alt="Remediation Program Diagram" />
+      ${image}
       <p class="diagram-caption">This visual summarizes the immediate quick wins, phased remediation workstreams, and long-term strategic outcomes derived from the prioritized remediation plan.</p>
     </div>
 
@@ -631,11 +629,7 @@ export function RemediationStrategyTab({ projectId }: RemediationStrategyTabProp
   };
 
   const remediationDiagram = data ? buildRemediationDiagram(data) : null;
-  const remediationDiagramUrl = remediationDiagram ? getMermaidImageUrl(remediationDiagram) : null;
 
-  useEffect(() => {
-    setDiagramRenderError(false);
-  }, [remediationDiagram]);
 
   if (initialLoading) {
     return (
@@ -834,7 +828,7 @@ export function RemediationStrategyTab({ projectId }: RemediationStrategyTabProp
             </Card>
           )}
 
-          {remediationDiagramUrl && (
+          {remediationDiagram && (
             <Card className="border-blue-500/20 bg-blue-500/5">
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
@@ -844,24 +838,7 @@ export function RemediationStrategyTab({ projectId }: RemediationStrategyTabProp
               </CardHeader>
               <CardContent>
                 <div className="rounded-xl border border-border/60 bg-background/80 p-4">
-                  {!diagramRenderError ? (
-                    <img
-                      src={remediationDiagramUrl}
-                      alt="Remediation program diagram"
-                      className="mx-auto h-auto max-w-full"
-                      onError={() => setDiagramRenderError(true)}
-                    />
-                  ) : (
-                    <div className="space-y-3 rounded-lg border border-dashed border-border/60 bg-muted/30 p-4">
-                      <p className="text-sm font-medium">Diagram preview unavailable</p>
-                      <p className="text-sm text-muted-foreground">
-                        The visual preview could not be rendered, but the roadmap structure is still available below.
-                      </p>
-                      <pre className="overflow-x-auto rounded-md bg-background p-3 text-xs text-muted-foreground">
-                        {remediationDiagram}
-                      </pre>
-                    </div>
-                  )}
+                  <DiagramViewer source={remediationDiagram} title="Remediation program" />
                 </div>
                 <p className="mt-3 text-sm text-muted-foreground">
                   Visual summary of immediate quick wins, phased remediation workstreams, and strategic long-term outcomes.

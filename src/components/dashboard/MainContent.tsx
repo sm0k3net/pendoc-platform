@@ -377,7 +377,7 @@ export function MainContent({ selectedItem, onRefresh, onSelectWorkspaceView }: 
 
   if (selectedItem.type === 'project') {
     return (
-      <ProjectDashboard
+      <ProjectDashboard key={selectedItem.id}
         projectId={selectedItem.id!}
         projectName={selectedItem.name || 'Project'}
         onRefresh={onRefresh}
@@ -388,7 +388,7 @@ export function MainContent({ selectedItem, onRefresh, onSelectWorkspaceView }: 
   // Client info placeholder (when clicking on a client in sidebar)
   if (selectedItem.type === 'client' && selectedItem.id) {
     return (
-      <ClientDashboard
+      <ClientDashboard key={selectedItem.id}
         clientId={selectedItem.id}
         clientName={selectedItem.name || 'Client'}
       />
@@ -398,7 +398,7 @@ export function MainContent({ selectedItem, onRefresh, onSelectWorkspaceView }: 
   // Client dashboard view
   if (selectedItem.type === 'client_dashboard' && selectedItem.id) {
     return (
-      <ClientDashboard
+      <ClientDashboard key={selectedItem.id}
         clientId={selectedItem.id}
         clientName={selectedItem.name || 'Client'}
       />

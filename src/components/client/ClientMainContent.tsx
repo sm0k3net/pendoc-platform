@@ -1,3 +1,4 @@
+import { DiagramViewer } from '@/components/common/DiagramViewer';
 import { materializeNoteImages } from '@/lib/noteImages';
 import { standaloneReport } from '@/lib/sanitize';
 import { useState, useEffect, useCallback } from 'react';
@@ -408,7 +409,6 @@ export function ClientMainContent({ selectedItem, clientId, clientName, clientIn
   const [showDiagramModal, setShowDiagramModal] = useState(false);
   const [activeDiagramSource, setActiveDiagramSource] = useState<string | null>(null);
   const [activeDiagramKey, setActiveDiagramKey] = useState<string | null>(null);
-  const [diagramRenderErrors, setDiagramRenderErrors] = useState<Record<string, boolean>>({});
   const [overviewStats, setOverviewStats] = useState<{
     totalVulnerabilities: number;
     openVulnerabilities: number;
@@ -520,7 +520,6 @@ export function ClientMainContent({ selectedItem, clientId, clientName, clientIn
       if (error) throw error;
       setArtifactData({ ...data, type });
       if (type === 'attack_vector') {
-        setDiagramRenderErrors({});
         setShowDiagramModal(false);
         setActiveDiagramSource(null);
         setActiveDiagramKey(null);
@@ -697,55 +696,11 @@ export function ClientMainContent({ selectedItem, clientId, clientName, clientIn
 
   const toArray = (value: any) => (Array.isArray(value) ? value : []);
 
-  const renderMermaidDiagram = (diagram: string, diagramKey: string, isModal = false) => {
-    const encoded = btoa(unescape(encodeURIComponent(diagram)));
-    const url = `https://mermaid.ink/svg/${encoded}`;
-    const pngUrl = `https://mermaid.ink/img/${encoded}`;
-    const hasRenderError = Boolean(diagramRenderErrors[diagramKey]);
-
-    return (
-      <div className={`relative w-full overflow-auto bg-muted/30 rounded-lg p-4 ${isModal ? '' : 'max-h-[400px]'}`}>
-        {!hasRenderError ? (
-          <img
-            src={url}
-            alt="Attack Scenario Diagram"
-            className={`${isModal ? 'max-w-full' : 'max-w-full max-h-[350px]'} h-auto mx-auto`}
-            onError={() => {
-              console.error('Mermaid diagram failed to render');
-              setDiagramRenderErrors((current) => ({ ...current, [diagramKey]: true }));
-            }}
-          />
-        ) : (
-          <div className="text-center text-destructive p-4">
-            <p className="font-medium">Diagram Parse Error</p>
-            <p className="text-sm text-muted-foreground mt-2">
-              The diagram could not be rendered. Try regenerating the attack vector.
-            </p>
-          </div>
-        )}
-        <div className="mt-4 flex justify-end gap-2">
-          {!isModal && (
-            <Button variant="outline" size="sm" onClick={() => {
-              setActiveDiagramSource(diagram);
-              setActiveDiagramKey(diagramKey);
-              setShowDiagramModal(true);
-            }}>
-              <Maximize2 className="h-4 w-4 mr-2" />
-              Expand
-            </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={() => window.open(url, '_blank')}>
-            <Download className="h-4 w-4 mr-2" />
-            Download SVG
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => window.open(pngUrl, '_blank')}>
-            <Download className="h-4 w-4 mr-2" />
-            Download PNG
-          </Button>
-        </div>
-      </div>
-    );
-  };
+  const renderMermaidDiagram = (source: string, key: string, modal = false) => (
+    <DiagramViewer source={source} title={key} onExpand={modal ? undefined : () => {
+      setActiveDiagramSource(source); setActiveDiagramKey(key); setShowDiagramModal(true);
+    }} />
+  );
 
   const getPhaseIcon = (phase: string) => {
     const lowerPhase = phase.toLowerCase();

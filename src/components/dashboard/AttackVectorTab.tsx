@@ -1,3 +1,5 @@
+import { DiagramViewer } from '@/components/common/DiagramViewer';
+import { reportDiagram } from '@/lib/diagramImage';
 import { formatAnalysisReport } from '@/lib/analysisReport';
 import { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -187,18 +189,16 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
   const [data, setData] = useState<AttackVectorData | null>(null);
   const [updatingVisibility, setUpdatingVisibility] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activity, setActivity] = useState<{ at: string; event: string }[]>([]);
+  const recordActivity = useCallback((event: string) => {
+    const entry = { at: new Date().toISOString(), event };
+    setActivity(previous => [entry, ...previous].slice(0, 25));
+  }, []);
   const [versions, setVersions] = useState<AttackVectorVersion[]>([]);
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [showDiagramModal, setShowDiagramModal] = useState(false);
   const [activeDiagramTab, setActiveDiagramTab] = useState<DiagramKey>('attackFlow');
   const [activeDiagramModal, setActiveDiagramModal] = useState<DiagramKey>('attackFlow');
-  const [diagramRenderErrors, setDiagramRenderErrors] = useState<Record<string, boolean>>({});
-  const [diagramZooms, setDiagramZooms] = useState<Record<string, number>>({
-    attackFlow: 1,
-    architectureSchema: 1,
-    accessSchema: 1,
-    securityFindingsSchema: 1,
-  });
   
   // MITRE filtering state
   const [mitreSearchQuery, setMitreSearchQuery] = useState('');
@@ -214,13 +214,6 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
 
   // Reset diagram state when the generated content changes
   useEffect(() => {
-    setDiagramRenderErrors({});
-    setDiagramZooms({
-      attackFlow: 1,
-      architectureSchema: 1,
-      accessSchema: 1,
-      securityFindingsSchema: 1,
-    });
     setActiveDiagramTab('attackFlow');
     setActiveDiagramModal('attackFlow');
   }, [data?.diagram, data?.supplementaryDiagrams?.architectureSchema, data?.supplementaryDiagrams?.accessSchema, data?.supplementaryDiagrams?.securityFindingsSchema]);
@@ -238,8 +231,10 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
 
       if (fetchError) {
         console.error('Error loading attack vector:', fetchError);
+        recordActivity('Saved analysis unavailable');
         setError(fetchError.message);
       } else if (existing) {
+        recordActivity('Saved analysis loaded');
         const payload = parseAttackVectorPayload(existing.timeline);
 
         setData({
@@ -258,7 +253,7 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
         loadVersions(existing.id);
       }
     } catch (err) {
-      console.error('Error loading attack vector:', err);
+      setError('Could not load the saved analysis.');
     } finally {
       setInitialLoading(false);
     }
@@ -271,7 +266,8 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
       .eq('attack_vector_id', attackVectorId)
       .order('version_number', { ascending: false });
 
-    if (!error && versionData) {
+    if (error) { setError('Could not load analysis history.'); return; }
+    if (versionData) {
       const parsedVersions = versionData.map(v => {
         const payload = parseAttackVectorPayload(v.timeline);
         return {
@@ -286,6 +282,7 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
   };
 
   const generateAttackVector = useCallback(async () => {
+    recordActivity('Generation requested');
     setLoading(true);
     setError(null);
     
@@ -320,8 +317,10 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
         loadVersions(result.id);
       }
 
+      recordActivity('New analysis saved');
       toast({ title: t.ui?.attackVectorGenerated || 'Attack vector generated and saved' });
     } catch (err) {
+      recordActivity('Generation failed');
       console.error('Error generating attack vector:', err);
       const message = err instanceof Error ? err.message : 'Failed to generate attack vector';
       setError(message);
@@ -329,7 +328,7 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
     } finally {
       setLoading(false);
     }
-  }, [projectId, toast, t]);
+  }, [projectId, toast, t, recordActivity, data?.client_visible]);
 
   const handleDelete = async () => {
     try {
@@ -382,13 +381,14 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
       updatedAt: version.created_at,
     });
     setShowVersionHistory(false);
+    recordActivity('Historical version opened');
     toast({ title: t.ui?.versionRestored || 'Version restored (view only - regenerate to save)' });
   };
 
-  const handleExportHTML = () => {
+  const handleExportHTML = async () => {
     if (!data) return;
 
-    const html = formatAnalysisReport(generateHTMLReport(data));
+    const html = formatAnalysisReport(await generateHTMLReport(data));
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -398,9 +398,8 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
     URL.revokeObjectURL(url);
   };
 
-  const generateHTMLReport = (data: AttackVectorData): string => {
-    const diagramEncoded = data.diagram ? btoa(unescape(encodeURIComponent(data.diagram))) : null;
-    const diagramUrl = diagramEncoded ? `https://mermaid.ink/svg/${diagramEncoded}` : null;
+  const generateHTMLReport = async (data: AttackVectorData): Promise<string> => {
+    const flowImage = data.diagram ? await reportDiagram(data.diagram, 'Attack flow') : '';
     const uniqueTactics = Array.from(new Set((data.mitreMapping || []).map((item) => item.tacticId))).length;
     const uniqueTechniques = Array.from(new Set((data.mitreMapping || []).map((item) => item.techniqueId))).length;
     const detectionCoverage = data.mitreMapping.length > 0
@@ -409,7 +408,7 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
     const mitigationCoverage = data.mitreMapping.length > 0
       ? Math.round((data.mitreMapping.filter((item) => Boolean(item.mitigation)).length / data.mitreMapping.length) * 100)
       : 0;
-    const supplementarySections = [
+    const supplementarySections = await Promise.all([
       {
         title: 'Architecture Schema',
         description: 'High-level representation of trust boundaries, system components, and likely attack entry points.',
@@ -425,10 +424,10 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
         description: 'Relationship map between findings, affected assets, and the likely exploitation sequence.',
         diagram: data.supplementaryDiagrams?.securityFindingsSchema,
       },
-    ].filter((section) => Boolean(section.diagram)).map((section) => ({
+    ].filter((section) => Boolean(section.diagram)).map(async (section) => ({
       ...section,
-      diagramUrl: section.diagram ? `https://mermaid.ink/svg/${btoa(unescape(encodeURIComponent(section.diagram)))}` : null,
-    }));
+      image: await reportDiagram(section.diagram!, section.title),
+    })));
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -538,11 +537,10 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
       </div>
     </div>
 
-    ${diagramUrl ? `
+    ${flowImage ? `
     <h1>Attack Flow Diagram</h1>
     <div class="diagram-container">
-      <img src="${diagramUrl}" alt="Attack Flow Diagram" />
-      <p style="margin-top: 15px; font-size: 9pt; color: #64748b;">Node colors indicate severity: Red = Critical, Orange = High, Yellow = Medium, Green = Low, Blue = Info</p>
+      ${flowImage}
     </div>
     ` : ''}
 
@@ -557,7 +555,7 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
       <h2>${escapeAttackVectorHtml(section.title)}</h2>
       <p style="color: #475569; margin-bottom: 12px;">${escapeAttackVectorHtml(section.description)}</p>
       <div class="diagram-container">
-        <img src="${section.diagramUrl}" alt="${escapeAttackVectorHtml(section.title)}" />
+        ${section.image}
       </div>
     `).join('')}
     ` : ''}
@@ -647,110 +645,10 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
 </html>`;
   };
 
-  // Render Mermaid diagram with severity colors
-  const renderMermaidDiagram = (diagram: string, diagramKey: DiagramKey, isModal = false) => {
-    // Encode the diagram for the Mermaid.ink service
-    const encoded = btoa(unescape(encodeURIComponent(diagram)));
-    const url = `https://mermaid.ink/svg/${encoded}`;
-    const pngUrl = `https://mermaid.ink/img/${encoded}`;
-    const zoom = diagramZooms[diagramKey] ?? 1;
-    const hasRenderError = Boolean(diagramRenderErrors[diagramKey]);
-    
-    const diagramHeightClass = isModal ? 'min-h-[65vh]' : 'min-h-[420px] max-h-[520px]';
-
-    return (
-      <div className="space-y-3">
-        <div className="flex flex-col gap-3 rounded-xl border border-border/60 bg-muted/20 p-3 sm:p-4">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Badge variant="outline" className="bg-blue-500/10 text-blue-600 border-blue-500/20">Recon</Badge>
-              <Badge variant="outline" className="bg-orange-500/10 text-orange-600 border-orange-500/20">Exploit</Badge>
-              <Badge variant="outline" className="bg-red-500/10 text-red-600 border-red-500/20">Impact</Badge>
-              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Low-risk nodes</Badge>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => setDiagramZooms((prev) => ({ ...prev, [diagramKey]: Math.max(0.6, Number(((prev[diagramKey] ?? 1) - 0.1).toFixed(2))) }))}>
-                <ZoomOut className="h-4 w-4 mr-2" />
-                Zoom out
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setDiagramZooms((prev) => ({ ...prev, [diagramKey]: 1 }))}>
-                <RotateCcw className="h-4 w-4 mr-2" />
-                Reset
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setDiagramZooms((prev) => ({ ...prev, [diagramKey]: Math.min(2, Number(((prev[diagramKey] ?? 1) + 0.1).toFixed(2))) }))}>
-                <ZoomIn className="h-4 w-4 mr-2" />
-                Zoom in
-              </Button>
-              {!isModal && (
-                <Button 
-                  variant="outline" 
-                  size="sm"
-                  onClick={() => {
-                    setActiveDiagramModal(diagramKey);
-                    setShowDiagramModal(true);
-                  }}
-                >
-                  <Maximize2 className="h-4 w-4 mr-2" />
-                  Expand
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className={`relative w-full overflow-auto rounded-lg border border-border/60 bg-[linear-gradient(rgba(148,163,184,0.12)_1px,transparent_1px),linear-gradient(90deg,rgba(148,163,184,0.12)_1px,transparent_1px)] bg-[size:24px_24px] ${diagramHeightClass}`}>
-            <div className="min-w-max p-4 sm:p-6">
-              {!hasRenderError ? (
-                <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }} className="transition-transform duration-200">
-                  <img 
-                    src={url} 
-                    alt="Attack Scenario Diagram"
-                    className={`${isModal ? 'max-w-full' : 'max-w-full max-h-none'} h-auto mx-auto rounded-md`}
-                    onError={() => {
-                      console.error('Mermaid diagram failed to render');
-                      setDiagramRenderErrors((prev) => ({ ...prev, [diagramKey]: true }));
-                    }}
-                  />
-                </div>
-              ) : (
-                <div className="text-center text-destructive p-8">
-                  <p className="font-medium">Diagram Parse Error</p>
-                  <p className="text-sm text-muted-foreground mt-2">
-                    The diagram could not be rendered. Try regenerating the attack vector.
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <Info className="h-3.5 w-3.5" />
-              Use zoom controls for dense diagrams. Horizontal scroll is enabled for wide attack paths.
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => window.open(url, '_blank')}
-              >
-                <Download className="h-4 w-4 mr-2" />
-                {t.ui?.downloadSvg || 'Download SVG'}
-              </Button>
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => window.open(pngUrl, '_blank')}
-              >
-                <Download className="h-4 w-4 mr-2" />
-                {t.ui?.downloadPng || 'Download PNG'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
+  const renderMermaidDiagram = (source: string, key: DiagramKey, modal = false) => (
+    <DiagramViewer source={source} title={diagramSections.find(section => section.key === key)?.title || key}
+      onExpand={modal ? undefined : () => { setActiveDiagramModal(key); setShowDiagramModal(true); }} />
+  );
 
   const getPhaseIcon = (phase: string) => {
     const lowerPhase = phase.toLowerCase();
@@ -1035,6 +933,13 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
         </DialogContent>
       </Dialog>
 
+      <details className="rounded-xl border p-4 text-sm">
+        <summary className="cursor-pointer font-medium">Session activity ({activity.length})</summary>
+        {data && <p className="mt-3 text-muted-foreground">Available diagrams: {diagramSections.length} / 4</p>}
+        <ol className="mt-2 divide-y">{activity.map((entry, index) => <li key={entry.at + index} className="flex gap-3 py-2">
+          <time dateTime={entry.at} className="tabular-nums text-muted-foreground">{new Date(entry.at).toLocaleTimeString()}</time>{entry.event}
+        </li>)}</ol>
+      </details>
       {/* Error State */}
       {error && (
         <Card className="border-destructive/50 bg-destructive/10">
@@ -1114,7 +1019,7 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
             </Card>
           </div>
 
-          <div className="grid xl:grid-cols-[1.15fr_0.85fr] gap-6 items-start">
+          <div className="grid gap-6 min-w-0">
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
@@ -1127,7 +1032,7 @@ export function AttackVectorTab({ projectId }: AttackVectorTabProps) {
               </CardHeader>
               <CardContent>
                 {diagramSections.length > 0 ? (
-                  <Tabs value={activeDiagramTab} onValueChange={(value) => setActiveDiagramTab(value as DiagramKey)} className="space-y-4">
+                  <Tabs value={activeDiagramSection?.key} onValueChange={(value) => setActiveDiagramTab(value as DiagramKey)} className="space-y-4">
                     <TabsList className="grid w-full h-auto grid-cols-2 lg:grid-cols-4">
                       {diagramSections.map((section) => (
                         <TabsTrigger key={section.key} value={section.key} className="text-xs sm:text-sm px-2 py-2">

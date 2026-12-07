@@ -1,3 +1,6 @@
+import { readPages } from '@/lib/readPages';
+import { standaloneReport } from '@/lib/sanitize';
+import { materializeNoteImages } from '@/lib/noteImages';
 import { useState, useEffect } from 'react';
 import { FileText, Calendar, Download, Loader2, BarChart3, PieChart, Clock, Sparkles, GitCompare, Search, CheckCircle, ExternalLink, Archive, Trash2, Eye } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,7 +25,6 @@ interface Report {
   created_at: string;
   file_size: number | null;
   project_name?: string;
-  html_content?: string;
   is_archived?: boolean;
   client_visible?: boolean;
 }
@@ -71,6 +73,9 @@ export function ReportsDashboard() {
   const [activeGapReportId, setActiveGapReportId] = useState<string | null>(null);
   const [showGapResultDialog, setShowGapResultDialog] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [recentLimit, setRecentLimit] = useState(10);
+  const [archiveLimit, setArchiveLimit] = useState(10);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [typeFilter, setTypeFilter] = useState('all');
 
   useEffect(() => {
@@ -111,8 +116,25 @@ export function ReportsDashboard() {
     }
   };
 
-  const handleDownloadReport = (htmlContent: string, name: string) => {
-    downloadHtmlReport(htmlContent, name);
+  const readReport = async (report: Report, preview: boolean) => {
+    const tab = preview ? window.open('', '_blank') : null;
+    if (preview && !tab) {
+      toast({ title: 'Allow pop-ups to preview a report.', variant: 'destructive' }); return;
+    }
+    if (tab) { tab.opener = null; tab.document.body.textContent = report.name; }
+    try {
+      const { data, error } = await supabase.from('project_reports').select('html_content').eq('id', report.id).single();
+      if (error || !data?.html_content) throw new Error();
+      const html = standaloneReport(await materializeNoteImages(data.html_content, true));
+      if (!preview) downloadHtmlReport(html, report.name);
+      else if (tab && !tab.closed) {
+        const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        tab.location.replace(url);
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+    } catch {
+      tab?.close(); toast({ title: 'Unable to open the report.', variant: 'destructive' });
+    }
   };
 
   const handleToggleClientVisibility = async (id: string, clientVisible: boolean) => {
@@ -152,8 +174,9 @@ export function ReportsDashboard() {
 
   const fetchReports = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
-      const { data: reportsData, error } = await supabase
+      const reportsData = await readPages((start, end) => supabase
         .from('project_reports')
         .select(`
           id,
@@ -164,12 +187,9 @@ export function ReportsDashboard() {
           file_size,
           is_archived,
           client_visible,
-          html_content,
           projects!inner(name, user_id)
         `)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
+        .order('created_at', { ascending: false }).order('id').range(start, end));
 
       const formattedReports = (reportsData || []).map((r: any) => ({
         id: r.id,
@@ -180,7 +200,6 @@ export function ReportsDashboard() {
         file_size: r.file_size,
         is_archived: r.is_archived,
         client_visible: r.client_visible,
-        html_content: r.html_content,
         project_name: r.projects?.name,
       }));
 
@@ -208,7 +227,7 @@ export function ReportsDashboard() {
         byType,
       });
     } catch (error) {
-      console.error('Error fetching reports:', error);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -348,13 +367,6 @@ export function ReportsDashboard() {
     URL.revokeObjectURL(url);
   };
 
-  const openHtmlReport = (htmlContent: string) => {
-    const blob = new Blob([htmlContent], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank', 'noopener,noreferrer');
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
       month: 'short',
@@ -406,8 +418,10 @@ export function ReportsDashboard() {
       months[key] = 0;
     }
 
+    const firstMonth = new Date(now.getFullYear(), now.getMonth() - 5, 1);
     reports.forEach(report => {
       const date = new Date(report.created_at);
+      if (date < firstMonth || date > now) return;
       const key = date.toLocaleDateString('en-US', { month: 'short' });
       if (months[key] !== undefined) {
         months[key]++;
@@ -418,6 +432,8 @@ export function ReportsDashboard() {
   };
 
   const hasGapAnalysis = (reportId: string) => !!gapAnalysisCache[reportId];
+
+  if (loadFailed) return <div role="alert" className="p-6 space-y-3"><p>Report library could not be loaded.</p><Button onClick={fetchReports}>Retry</Button></div>;
 
   if (loading) {
     return (
@@ -684,14 +700,14 @@ export function ReportsDashboard() {
           <CardContent>
             {filteredActiveReports.length > 0 ? (
               <div className="space-y-2">
-                {filteredActiveReports.slice(0, 10).map((report) => {
+                {filteredActiveReports.slice(0, recentLimit).map((report) => {
                   const hasAnalysis = hasGapAnalysis(report.id);
                   const isAnalyzingThis = analyzing && activeGapReportId === report.id;
                   
                   return (
                     <div
                       key={report.id}
-                      className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/50 transition-colors"
+                      className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-border hover:bg-muted/50 transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -711,7 +727,7 @@ export function ReportsDashboard() {
                                 </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2">
                               <div className="flex items-center gap-2 rounded-md border border-border/60 px-2 py-1">
                                 <span className="text-[10px] text-muted-foreground">Client portal</span>
                                 <Switch
@@ -729,8 +745,7 @@ export function ReportsDashboard() {
                           variant="ghost"
                           size="sm"
                           className="h-7 px-2"
-                          onClick={() => openHtmlReport(report.html_content || '')}
-                          disabled={!report.html_content}
+                          onClick={() => readReport(report, true)}
                           title="Preview Report"
                         >
                           <Eye className="h-4 w-4" />
@@ -739,21 +754,10 @@ export function ReportsDashboard() {
                           variant="ghost"
                           size="sm"
                           className="h-7 px-2"
-                          onClick={() => handleDownloadReport(report.html_content || '', report.name)}
-                          disabled={!report.html_content}
+                          onClick={() => readReport(report, false)}
                           title="Download HTML"
                         >
                           <Download className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2"
-                          onClick={() => openHtmlReport(report.html_content || '')}
-                          disabled={!report.html_content}
-                          title="Open in New Tab"
-                        >
-                          <ExternalLink className="h-4 w-4" />
                         </Button>
                         
                         {/* Gap Analysis Button - changes based on whether analysis exists */}
@@ -799,6 +803,7 @@ export function ReportsDashboard() {
                     </div>
                   );
                 })}
+                {filteredActiveReports.length > recentLimit && <Button variant="outline" onClick={() => setRecentLimit(n => n + 10)}>Show more recent reports</Button>}
               </div>
             ) : (
               <div className="text-center py-8 text-muted-foreground">
@@ -820,10 +825,10 @@ export function ReportsDashboard() {
             </CardHeader>
             <CardContent>
               <div className="space-y-2">
-                {filteredArchivedReports.slice(0, 10).map((report) => (
+                {filteredArchivedReports.slice(0, archiveLimit).map((report) => (
                   <div
                     key={report.id}
-                    className="flex items-center justify-between p-3 rounded-lg border border-border/50 bg-muted/20 hover:bg-muted/40 transition-colors opacity-80"
+                    className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-border/50 bg-muted/20 hover:bg-muted/40 transition-colors opacity-80"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -843,7 +848,7 @@ export function ReportsDashboard() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <div className="flex items-center gap-2 rounded-md border border-border/60 px-2 py-1">
                         <span className="text-[10px] text-muted-foreground">Client portal</span>
                         <Switch
@@ -861,8 +866,7 @@ export function ReportsDashboard() {
                         variant="ghost"
                         size="sm"
                         className="h-7 px-2"
-                        onClick={() => openHtmlReport(report.html_content || '')}
-                        disabled={!report.html_content}
+                        onClick={() => readReport(report, true)}
                         title="Preview"
                       >
                         <Eye className="h-4 w-4" />
@@ -871,8 +875,7 @@ export function ReportsDashboard() {
                         variant="ghost"
                         size="sm"
                         className="h-7 px-2"
-                        onClick={() => handleDownloadReport(report.html_content || '', report.name)}
-                        disabled={!report.html_content}
+                        onClick={() => readReport(report, false)}
                         title="Download"
                       >
                         <Download className="h-4 w-4" />
@@ -898,6 +901,8 @@ export function ReportsDashboard() {
                     </div>
                   </div>
                 ))}
+                {!filteredArchivedReports.length && <p className="text-sm text-muted-foreground">No archived reports match these filters.</p>}
+                {filteredArchivedReports.length > archiveLimit && <Button variant="outline" onClick={() => setArchiveLimit(n => n + 10)}>Show more archived reports</Button>}
             </div>
           </CardContent>
         </Card>

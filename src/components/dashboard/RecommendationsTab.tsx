@@ -84,7 +84,7 @@ interface RecommendationsData {
 }
 
 export function RecommendationsTab({ projectId }: RecommendationsTabProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -93,6 +93,7 @@ export function RecommendationsTab({ projectId }: RecommendationsTabProps) {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
+  const [unassigned, setUnassigned] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
   // Load existing recommendations on mount
@@ -261,14 +262,17 @@ export function RecommendationsTab({ projectId }: RecommendationsTabProps) {
         rec.rationale,
         rec.owner,
         ...(rec.relatedFindings || []),
-      ].filter(Boolean).some((value) => value?.toLowerCase().includes(searchQuery.toLowerCase()));
+      ].filter(Boolean).some((value) => value?.toLowerCase().includes(searchQuery.trim().toLowerCase()));
 
       const matchesPriority = priorityFilter === 'all' || rec.priority === priorityFilter;
       const matchesCategory = categoryFilter === 'all' || rec.category === categoryFilter;
 
-      return matchesSearch && matchesPriority && matchesCategory;
+      return matchesSearch && matchesPriority && matchesCategory && (!unassigned || !rec.owner?.trim());
+    }).sort((a, b) => {
+      const rank = { high: 0, medium: 1, low: 2 };
+      return rank[a.priority] - rank[b.priority] || a.title.localeCompare(b.title);
     });
-  }, [data, searchQuery, priorityFilter, categoryFilter]);
+  }, [data, searchQuery, priorityFilter, categoryFilter, unassigned]);
 
   const recommendationMetrics = useMemo(() => {
     if (!data) {
@@ -278,7 +282,7 @@ export function RecommendationsTab({ projectId }: RecommendationsTabProps) {
     return {
       high: data.recommendations.filter((rec) => rec.priority === 'high').length,
       immediate: data.priorityMatrix?.immediate?.length || 0,
-      withOwners: data.recommendations.filter((rec) => Boolean(rec.owner)).length,
+      withOwners: data.recommendations.filter((rec) => Boolean(rec.owner?.trim())).length,
     };
   }, [data]);
 
@@ -665,19 +669,19 @@ export function RecommendationsTab({ projectId }: RecommendationsTabProps) {
             <CardContent className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">Environment</p>
-                <p className="font-medium">{data.projectContext.environment || 'Not specified'}</p>
+                <p className="font-medium">{data.projectContext?.environment || 'Not specified'}</p>
               </div>
               <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">External model</p>
-                <p className="font-medium">{data.projectContext.modelExternal || 'Not specified'}</p>
+                <p className="font-medium">{data.projectContext?.modelExternal || 'Not specified'}</p>
               </div>
               <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">Internal model</p>
-                <p className="font-medium">{data.projectContext.modelInternal || 'Not specified'}</p>
+                <p className="font-medium">{data.projectContext?.modelInternal || 'Not specified'}</p>
               </div>
               <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">Active risk profile</p>
-                <p className="font-medium">{data.projectContext.vulnStats.critical + data.projectContext.vulnStats.high} critical/high</p>
+                <p className="font-medium">{data.projectContext?.vulnStats ? data.projectContext.vulnStats.critical + data.projectContext.vulnStats.high : '—'} critical/high</p>
               </div>
             </CardContent>
           </Card>
@@ -841,6 +845,9 @@ export function RecommendationsTab({ projectId }: RecommendationsTabProps) {
                   {filteredRecommendations.length} / {data.recommendations.length}
                 </Badge>
               </CardTitle>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unassigned} onChange={e => setUnassigned(e.target.checked)} />
+                {language === 'ru' ? 'Без ответственного' : 'Without an owner'} ({data.recommendations.length - recommendationMetrics.withOwners})
+              </label>
               <div className="grid md:grid-cols-[1fr_180px_220px] gap-3 mt-4">
                 <Input
                   value={searchQuery}
@@ -872,7 +879,8 @@ export function RecommendationsTab({ projectId }: RecommendationsTabProps) {
               </div>
             </CardHeader>
             <CardContent>
-              <ScrollArea className="h-[600px] pr-4">
+              {!filteredRecommendations.length && <p role="status" className="py-4 text-sm text-muted-foreground">{language === 'ru' ? 'Рекомендаций по выбранным фильтрам нет.' : 'No recommendations match these filters.'}</p>}
+              <ScrollArea className="max-h-[65vh] overflow-auto pr-4">
                 <Accordion type="multiple" className="space-y-3">
                   {filteredRecommendations.map((rec, idx) => (
                     <AccordionItem 

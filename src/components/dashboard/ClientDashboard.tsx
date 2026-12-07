@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { readPages } from '@/lib/readPages';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -92,6 +94,7 @@ export function ClientDashboard({ clientId, clientName }: ClientDashboardProps) 
   const [projectStats, setProjectStats] = useState<ProjectStats[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [activityModalOpen, setActivityModalOpen] = useState(false);
 
@@ -101,6 +104,7 @@ export function ClientDashboard({ clientId, clientName }: ClientDashboardProps) 
 
   const fetchClientData = async () => {
     setLoading(true);
+    setFailed(false);
     try {
       // Fetch client details
       const { data: clientData, error: clientError } = await supabase
@@ -113,57 +117,51 @@ export function ClientDashboard({ clientId, clientName }: ClientDashboardProps) 
       setClient(clientData);
 
       // Fetch contacts
-      const { data: contactsData } = await supabase
+      const { data: contactsData, error: contactsError } = await supabase
         .from('client_contacts')
         .select('*')
         .eq('client_id', clientId)
         .order('is_primary', { ascending: false });
 
+      if (contactsError) throw contactsError;
       setContacts(contactsData || []);
 
       // Fetch stats
-      const { data: statsData } = await supabase
+      const { data: statsData, error: statsError } = await supabase
         .from('client_stats')
         .select('*')
         .eq('client_id', clientId)
         .single();
 
+      if (statsError) throw statsError;
       setStats(statsData);
 
       // Fetch projects with detailed stats
-      const { data: projects } = await supabase
-        .from('projects')
-        .select('id, name')
-        .eq('client_id', clientId);
-
-      if (projects && projects.length > 0) {
-        const projectStatsPromises = projects.map(async (project) => {
-          const { data: vulns } = await supabase
-            .from('vulnerabilities')
-            .select('status, severity')
-            .eq('project_id', project.id);
-
-          const vulnArray = vulns || [];
-          return {
-            id: project.id,
-            name: project.name,
-            total: vulnArray.length,
-            open: vulnArray.filter(v => v.status === 'open').length,
-            fixed: vulnArray.filter(v => v.status === 'fixed').length,
-            retest: vulnArray.filter(v => v.status === 'retest').length,
-            critical: vulnArray.filter(v => v.severity === 'critical').length,
-            high: vulnArray.filter(v => v.severity === 'high').length,
-          };
-        });
-
-        const resolvedStats = await Promise.all(projectStatsPromises);
-        setProjectStats(resolvedStats);
+      const projects = await readPages((start, end) => supabase.from('projects').select('id, name')
+        .eq('client_id', clientId).order('id').range(start, end));
+      const findings = projects.length ? await readPages((start, end) => supabase.from('vulnerabilities')
+        .select('project_id, status, severity, retest_status, projects!inner(client_id)')
+        .eq('projects.client_id', clientId).order('id').range(start, end)) : [];
+      const byProject = new Map(projects.map(project => [project.id, {
+        ...project, total: 0, open: 0, fixed: 0, retest: 0, critical: 0, high: 0,
+      }]));
+      for (const finding of findings) {
+        const summary = byProject.get(finding.project_id);
+        if (!summary) continue;
+        summary.total++;
+        if (finding.status === 'open') summary.open++;
+        if (finding.status === 'fixed') summary.fixed++;
+        if (finding.retest_status === 'waiting') summary.retest++;
+        if (finding.severity === 'critical') summary.critical++;
+        if (finding.severity === 'high') summary.high++;
       }
+      setProjectStats([...byProject.values()].sort((a, b) => b.open - a.open || b.retest - a.retest || a.name.localeCompare(b.name)));
 
       // Fetch recent activity/notifications for this client's projects
       await fetchNotifications(projects?.map(p => p.id) || []);
 
     } catch (error: any) {
+      setFailed(true);
       toast({ title: 'Error loading client data', description: error.message, variant: 'destructive' });
     } finally {
       setLoading(false);
@@ -177,14 +175,6 @@ export function ClientDashboard({ clientId, clientName }: ClientDashboardProps) 
     }
 
     try {
-      // Fetch recent audit logs for these projects (activity)
-      const { data: auditLogs } = await supabase
-        .from('audit_logs')
-        .select('id, action, category, resource_type, resource_name, created_at, success')
-        .in('resource_type', ['project', 'vulnerability', 'file', 'folder'])
-        .order('created_at', { ascending: false })
-        .limit(20);
-
       // Get recent vulnerability comments
       const { data: comments } = await supabase
         .from('vulnerability_comments')
@@ -282,6 +272,8 @@ export function ClientDashboard({ clientId, clientName }: ClientDashboardProps) 
     );
   }
 
+  if (failed) return <div role="alert" className="p-6 space-y-3"><p>Organization overview could not be loaded.</p><Button onClick={fetchClientData}>Retry</Button></div>;
+
   if (!client) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -376,12 +368,12 @@ export function ClientDashboard({ clientId, clientName }: ClientDashboardProps) 
                 {projectStats.length > 0 && (
                   <>
                     <Separator className="my-6" />
-                    <h4 className="font-semibold mb-4">Per Project Breakdown</h4>
+                    <h4 className="font-semibold mb-4">Project portfolio</h4>
                     <div className="space-y-3">
                       {projectStats.map((project) => (
-                        <div key={project.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
-                          <div className="font-medium">{project.name}</div>
-                          <div className="flex gap-4 text-sm">
+                        <div key={project.id} className="flex flex-wrap items-center justify-between gap-2 p-3 border rounded-lg">
+                          <Link className="font-semibold text-primary underline-offset-4 hover:underline break-all" to={'/dashboard?project=' + encodeURIComponent(project.id)}>{project.name}</Link>
+                          <div className="flex flex-wrap gap-2 text-sm">
                             <span className="text-muted-foreground">{project.total} total</span>
                             {project.critical > 0 && (
                               <Badge variant="destructive">{project.critical} Critical</Badge>
