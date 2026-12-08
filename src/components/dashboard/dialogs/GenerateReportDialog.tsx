@@ -34,6 +34,7 @@ export function GenerateReportDialog({ projectId, projectName, trigger, onSucces
   const [generating, setGenerating] = useState(false);
   const [format, setFormat] = useState<'html' | 'pdf'>('html');
   const [reportLanguage, setReportLanguage] = useState<'en' | 'ru'>(language as 'en' | 'ru');
+  const [template, setTemplate] = useState('technical');
   const [shareWithClient, setShareWithClient] = useState(false);
 
   const handleGenerate = async () => {
@@ -65,7 +66,7 @@ export function GenerateReportDialog({ projectId, projectName, trigger, onSucces
             'apikey': SUPABASE_PUBLISHABLE_KEY,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ projectId, format, language: reportLanguage, shareWithClient }),
+          body: JSON.stringify({ projectId, format, template, language: reportLanguage, shareWithClient }),
         }
       );
 
@@ -135,6 +136,11 @@ export function GenerateReportDialog({ projectId, projectName, trigger, onSucces
 
         <div className="space-y-4">
           <div className="space-y-3">
+            <Label htmlFor="report-template">{language === 'ru' ? 'Шаблон' : 'Template'}</Label>
+            <select className="w-full rounded-md border border-input bg-background p-2 text-sm" id="report-template" value={template} onChange={e => setTemplate(e.target.value)}>
+              <option value="technical">{language === 'ru' ? 'Полный технический отчёт' : 'Full technical assessment'}</option>
+              <option value="executive">{language === 'ru' ? 'Резюме для руководства' : 'Executive brief'}</option>
+            </select>
             <Label>{t.report.language}</Label>
             <RadioGroup value={reportLanguage} onValueChange={(v) => setReportLanguage(v as 'en' | 'ru')}>
               <div className="flex items-center space-x-2">

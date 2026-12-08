@@ -12,7 +12,7 @@ export default function CookiesPolicy() {
         <div className="container mx-auto px-4 h-14 sm:h-16 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Link to="/" className="flex items-center gap-2">
-              <Shield className="h-6 w-6 sm:h-8 sm:w-8 text-primary" />
+              <img src="/pendoc-mark.svg" alt="PenDoc" className="h-6 w-6 sm:h-8 sm:w-8 text-primary" />
               <span className="text-lg sm:text-xl font-bold">PenDoc</span>
             </Link>
           </div>

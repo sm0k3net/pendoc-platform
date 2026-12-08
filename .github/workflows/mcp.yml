@@ -1,0 +1,24 @@
+name: MCP integration
+on:
+  push:
+    paths: ['integrations/mcp/**', '.github/workflows/mcp.yml']
+  pull_request:
+    paths: ['integrations/mcp/**', '.github/workflows/mcp.yml']
+permissions:
+  contents: read
+jobs:
+  stdio:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: integrations/mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: integrations/mcp/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high

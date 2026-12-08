@@ -11,7 +11,7 @@ export function Footer() {
           {/* Branding & Copyright */}
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
-              <Shield className="h-5 w-5 text-primary" />
+              <img src="/pendoc-mark.svg" alt="PenDoc" className="h-5 w-5 text-primary" />
               <span className="font-semibold">PenDoc</span>
             </div>
             <p className="text-sm text-muted-foreground">
@@ -163,7 +163,7 @@ export function Footer() {
           <p>Built for security professionals, by security professionals.</p>
           <div className="flex items-center gap-4">
             <span className="inline-flex items-center gap-1">
-              <Shield className="h-4 w-4 text-primary" />
+              <img src="/pendoc-mark.svg" alt="PenDoc" className="h-4 w-4 text-primary" />
               Secure by design
             </span>
           </div>

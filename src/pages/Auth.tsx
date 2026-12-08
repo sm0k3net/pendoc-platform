@@ -167,7 +167,7 @@ export default function Auth() {
           <div className="absolute bottom-1/3 right-1/4 w-64 h-64 bg-accent/20 rounded-full blur-3xl" />
         </div>
         <div className="relative z-10 flex flex-col justify-center items-center w-full p-12">
-          <Shield className="h-24 w-24 text-primary mb-8 cyber-glow-text" />
+          <img src="/pendoc-mark.svg" alt="PenDoc" className="h-24 w-24 text-primary mb-8 cyber-glow-text" />
           <h1 className="text-4xl font-bold mb-4 gradient-cyber">
             {t.landing.title}
           </h1>
@@ -193,7 +193,7 @@ export default function Auth() {
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="w-full max-w-md space-y-6 animate-fade-in">
             <div className="text-center lg:hidden mb-8">
-              <Shield className="h-12 w-12 text-primary mx-auto mb-4" />
+              <img src="/pendoc-mark.svg" alt="PenDoc" className="h-12 w-12 text-primary mx-auto mb-4" />
               <h1 className="text-2xl font-bold gradient-cyber">
                 {t.landing.title}
               </h1>

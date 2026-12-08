@@ -8,6 +8,7 @@ import { Footer } from '@/components/common/Footer';
 import { DocsSidebar } from '@/components/common/DocsSidebar';
 import { knowledgeBaseGuides } from '@/content/knowledgeBase';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { functionUrl } from '@/integrations/supabase/client';
 import { useEffect } from 'react';
 
 export default function DocumentationHub() {
@@ -17,6 +18,7 @@ export default function DocumentationHub() {
     document.title = 'PenDoc Documentation Hub';
   }, []);
 
+  const ru = language === 'ru';
   return (
     <div className="flex min-h-screen bg-background">
       <DocsSidebar />
@@ -43,15 +45,29 @@ export default function DocumentationHub() {
 
         <main className="flex-1 px-4 sm:px-6 py-8">
           <div className="mx-auto max-w-3xl space-y-10">
-            <section className="rounded-3xl border border-border bg-card/50 p-8 md:p-10">
-              <Badge variant="outline" className="mb-4">Knowledge Base</Badge>
-              <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">PenDoc Documentation</h1>
+            <section className="rounded-2xl border border-l-4 border-l-primary bg-card p-6 md:p-9">
+              <img src="/pendoc-mark.svg" alt="" className="mb-4 h-10 w-10" />
+              <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">{ru ? 'Документация PenDoc' : 'PenDoc documentation'}</h1>
               <p className="text-lg text-muted-foreground max-w-3xl leading-relaxed">
-                Product documentation for both penetration testers and client portal users. Use these guides to understand workflows,
-                artifacts, collaboration patterns, remediation tracking, and delivery best practices across the PenDoc platform.
+                {ru ? 'Работа с проектами, подключение агентов и передача результатов заказчику.' : 'Manage assessments, connect reporting agents and deliver results to clients.'}
               </p>
             </section>
 
+            <section id="agents" className="scroll-mt-20 space-y-4 rounded-2xl border bg-card p-6">
+              <h2 className="text-2xl font-semibold">{ru ? 'Подключение агента через MCP' : 'Connect an MCP agent'}</h2>
+              <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">
+                <li>{ru ? 'Создайте отдельный токен интеграции в Settings → API Tokens.' : 'Create an integration token in Settings → API Tokens.'}</li>
+                <li>{ru ? 'В копии репозитория установите адаптер: Node.js 22+, затем npm ci --prefix integrations/mcp.' : 'In a checkout, install the adapter with Node.js 22+ and npm ci --prefix integrations/mcp.'}</li>
+                <li>{ru ? 'Настройте stdio-клиент на запуск node с абсолютным путём к server.mjs. Передайте токен через секреты клиента.' : 'Configure your stdio client to launch node with the absolute path to server.mjs. Supply the token through the client’s secret store.'}</li>
+              </ol>
+              <pre className="overflow-auto rounded-lg bg-muted p-3 text-xs">{JSON.stringify({mcpServers:{pendoc:{command:'node',args:['/path/to/pendoc/integrations/mcp/server.mjs'],env:{PENDOC_API_URL:functionUrl('api'),PENDOC_API_TOKEN:'<token>'}}}},null,2)}</pre>
+              <p className="text-sm text-muted-foreground">{ru ? 'Проверьте подключение через list_projects. Для list_findings и list_reports передайте project_id. Комментарии включаются отдельно через PENDOC_ALLOW_COMMENTS=true.' : 'Verify with list_projects. Pass project_id to list_findings and list_reports. Set PENDOC_ALLOW_COMMENTS=true to enable review comments.'}</p>
+              <Link className="text-primary underline" to="/api-docs">{ru ? 'Справочник REST API' : 'REST API reference'}</Link>
+            </section>
+            <section className="space-y-2 rounded-2xl border p-6">
+              <h2 className="text-xl font-semibold">{ru ? 'Выбор отчёта' : 'Choose a report'}</h2>
+              <p>{ru ? 'В диалоге генерации выберите технический отчёт для инженеров или резюме для руководства. Резюме содержит до пяти приоритетов. Оба шаблона доступны на русском и английском, в HTML и через печать в PDF.' : 'Use the technical assessment for engineers or the executive brief for decision-makers. The brief highlights up to five remediation priorities. Both templates support English, Russian, HTML download and print to PDF.'}</p>
+            </section>
             <section className="grid md:grid-cols-2 gap-6">
               {knowledgeBaseGuides.map((guide) => {
                 const Icon = guide.audience === 'Pentesters' ? BookOpen : Users;

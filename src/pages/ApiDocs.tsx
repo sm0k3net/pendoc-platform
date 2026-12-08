@@ -41,14 +41,14 @@ const endpoints: Record<string, { icon: React.ElementType; summary: string; item
         method: 'POST',
         path: '/projects',
         description: 'Create a new project',
-        requestBody: { name: 'Project Name', description: 'Optional description', client_id: 'optional-uuid', environment: 'external', model_external: 'black_box' },
+        requestBody: { name: 'Project Name', description: 'Optional description' },
         responseExample: { project: { id: 'uuid', name: 'Project Name' } },
       },
       {
         method: 'PUT',
         path: '/projects/:id',
-        description: 'Update a project (name, description, environment, models, dates, scope, rules)',
-        requestBody: { name: 'Updated Name', description: 'Updated description', environment: 'both', model_external: 'gray_box', model_internal: 'white_box', start_date: '2024-01-01', end_date: '2024-01-31', rules_of_engagement: 'Testing rules...', scope: { urls: ['https://example.com'], ips: ['192.168.1.1'] } },
+        description: 'Update project name or description',
+        requestBody: { name: 'Updated Name', description: 'Updated description' },
         responseExample: { project: { id: 'uuid', name: 'Updated Name' } },
       },
       {
@@ -174,7 +174,7 @@ const endpoints: Record<string, { icon: React.ElementType; summary: string; item
         method: 'GET',
         path: '/vulnerabilities',
         description: 'List all vulnerabilities. Filter by project with ?project_id=uuid',
-        notes: 'Supports filtering by project_id query parameter. Returns findings in descending order of severity.',
+        notes: 'Supports filtering by project_id query parameter. Returns findings newest first.',
         responseExample: { vulnerabilities: [{ id: 'uuid', title: 'SQL Injection', severity: 'high', status: 'open', project_id: 'uuid' }] },
       },
       {
@@ -268,161 +268,20 @@ const endpoints: Record<string, { icon: React.ElementType; summary: string; item
       },
     ],
   },
-  'Client Portal': {
-    icon: Shield,
-    summary: 'Issue and revoke client portal access tokens, and control which projects are visible to the client.',
+  Catalog: {
+    icon: Book,
+    summary: 'Paged metadata for reporting agents. Every project lookup is checked against the token owner.',
     items: [
-      {
-        method: 'GET',
-        path: '/clients/:id/portal-access',
-        description: 'List all client portal access tokens for a client',
-        responseExample: { access_tokens: [{ id: 'uuid', token: '...', label: 'Client login', expires_at: null, is_active: true }] },
-      },
-      {
-        method: 'POST',
-        path: '/clients/:id/portal-access',
-        description: 'Create a new client portal access token — share with the client so they can log into their portal',
-        requestBody: { label: 'Portal access for Q1 2025', expires_at: 'optional ISO date' },
-        responseExample: { token: { id: 'uuid', token: 'cpt_xxxxxxxx', label: 'Portal access for Q1 2025', is_active: true } },
-      },
-      {
-        method: 'DELETE',
-        path: '/clients/:id/portal-access/:tokenId',
-        description: 'Revoke a client portal access token',
-        responseExample: { success: true },
-      },
-      {
-        method: 'PUT',
-        path: '/clients/:id/portal-visibility/:projectId',
-        description: 'Toggle project visibility for the client portal (share or unshare a project with the client)',
-        requestBody: { is_visible: true },
-        responseExample: { success: true, is_visible: true },
-      },
+      { method: 'GET', path: '/catalog?collection=projects&limit=25&offset=0', description: 'List owned project IDs, names and modification times.' },
+      { method: 'GET', path: '/catalog?collection=findings&project_id=:id', description: 'List finding titles, severity, status and CVSS for an owned project.' },
+      { method: 'GET', path: '/catalog?collection=reports&project_id=:id', description: 'List saved report metadata, archive status and client visibility.' },
     ],
   },
-  'Scanner Imports': {
-    icon: Layers,
-    summary: 'Parse and import output from leading security scanners. Each endpoint auto-creates structured findings in the target project.',
-    items: [
-      {
-        method: 'POST',
-        path: '/process-nmap',
-        description: 'Parse and import an Nmap XML scan report — creates structured host/port findings in the project',
-        requestBody: { xml_content: '<?xml version="1.0"?>...', project_id: 'uuid', folder_id: 'optional-uuid', file_name: 'nmap_scan.xml' },
-        responseExample: { success: true, message: 'Nmap report processed', fileName: 'nmap_scan_report.html', hostsFound: 12, portsFound: 47 },
-      },
-      {
-        method: 'POST',
-        path: '/process-nessus',
-        description: 'Parse and import a Nessus .nessus XML export — auto-creates vulnerabilities from plugin findings',
-        notes: 'Supports deduplication. Duplicate findings from the same plugin on the same asset are merged.',
-        requestBody: { xml_content: '<?xml version="1.0"?>...', project_id: 'uuid', folder_id: 'optional-uuid', file_name: 'scan.nessus' },
-        responseExample: { success: true, message: 'Nessus report processed', vulnerabilitiesCreated: 23, fileName: 'nessus_report.html' },
-      },
-      {
-        method: 'POST',
-        path: '/process-acunetix',
-        description: 'Parse and import an Acunetix XML export — maps web vulnerability findings to PenDoc vulnerability records',
-        requestBody: { xml_content: '<?xml version="1.0"?>...', project_id: 'uuid', folder_id: 'optional-uuid', file_name: 'acunetix_scan.xml' },
-        responseExample: { success: true, message: 'Acunetix report processed', vulnerabilitiesCreated: 8, fileName: 'acunetix_report.html' },
-      },
-      {
-        method: 'POST',
-        path: '/process-burpsuite',
-        description: 'Parse and import a Burp Suite XML export — maps web findings including severity, confidence, and request/response evidence',
-        requestBody: { xml_content: '<?xml version="1.0"?>...', project_id: 'uuid', folder_id: 'optional-uuid', file_name: 'burp_scan.xml' },
-        responseExample: { success: true, message: 'Burp Suite report processed', vulnerabilitiesCreated: 14, fileName: 'burp_report.html' },
-      },
-    ],
-  },
-  'Report Generation': {
-    icon: FileBarChart2,
-    summary: 'Generate structured HTML/PDF pentest reports and export full project snapshots.',
-    items: [
-      {
-        method: 'POST',
-        path: '/generate-report',
-        description: 'Generate a professional pentest report for a project — includes executive summary, severity charts, detailed findings, OWASP checklists, and remediation priority table',
-        notes: 'Reports are automatically saved to the project\'s reports library. Pass lang: "ru" for Russian-language reports.',
-        requestBody: { project_id: 'uuid', format: 'html', lang: 'en' },
-        responseExample: { html: '<!DOCTYPE html>...', projectName: 'My Project', reportId: 'uuid' },
-      },
-      {
-        method: 'GET',
-        path: '/export-project',
-        description: 'Export a full project snapshot — returns a JSON bundle with all vulnerabilities, files, folders, and metadata. Useful for backups and migrations.',
-        responseExample: { project: { id: 'uuid', name: '...' }, vulnerabilities: [], files: [], folders: [], exported_at: '2025-01-01T00:00:00Z' },
-      },
-    ],
-  },
-  'AI Features': {
-    icon: Cpu,
-    summary: 'AI-powered endpoints for generating attack vectors, remediation strategies, gap analysis, report comparisons, and assistant Q&A.',
-    items: [
-      {
-        method: 'POST',
-        path: '/ai-report-analysis',
-        description: 'Run a gap analysis or comparison on one or two project reports using AI — returns structured findings and a rendered HTML report',
-        notes: 'Use action: "gap-analysis" with reportId for a single report, or action: "compare" with reportId1 and reportId2 for side-by-side comparison. Results are cached by content hash.',
-        requestBody: { action: 'gap-analysis', reportId: 'uuid' },
-        responseExample: { analysis: '{...}', htmlReport: '<!DOCTYPE html>...', reportName: 'Q1 Assessment', model: 'deepseek', cached: false },
-      },
-      {
-        method: 'POST',
-        path: '/generate-attack-vector',
-        description: 'Generate a detailed attack vector narrative and MITRE ATT&CK-mapped flow diagram for a vulnerability',
-        requestBody: { vulnerability_id: 'uuid', context: 'optional additional context' },
-        responseExample: { attack_vector: 'An attacker could exploit this by...', diagram: 'graph TD...' },
-      },
-      {
-        method: 'POST',
-        path: '/generate-remediation-strategy',
-        description: 'Generate a prioritised remediation plan for all open vulnerabilities in a project — returns actionable, developer-facing guidance with effort estimates and timelines',
-        requestBody: { project_id: 'uuid' },
-        responseExample: { strategy: { executiveSummary: '...', totalEffort: '3–5 sprints', items: [{ title: '...', priority: 'immediate', effort: 'medium', steps: [] }] } },
-      },
-      {
-        method: 'POST',
-        path: '/generate-recommendations',
-        description: 'Generate high-level security recommendations for a project based on its vulnerability landscape',
-        requestBody: { project_id: 'uuid', scope: 'all' },
-        responseExample: { recommendations: [{ area: 'Input Validation', recommendation: '...', severity: 'high' }] },
-      },
-      {
-        method: 'POST',
-        path: '/ai-assistant',
-        description: 'Send a message to the AI assistant — supports context-aware Q&A about project findings, security concepts, and write-up support',
-        notes: 'Pass conversation_history to maintain context across multiple turns. Optionally scope to a project with project_id.',
-        requestBody: { message: 'What are the most critical findings in this project?', project_id: 'optional-uuid', conversation_history: [] },
-        responseExample: { response: 'Based on your project findings...', sources: [] },
-      },
-    ],
-  },
-  'API Tokens': {
-    icon: Key,
-    summary: 'Create and revoke API tokens for programmatic access. Token values are shown only once on creation.',
-    items: [
-      {
-        method: 'GET',
-        path: '/profile/api-tokens',
-        description: 'List all your API tokens — shows metadata only, not the token value',
-        responseExample: { tokens: [{ id: 'uuid', name: 'CI/CD token', created_at: '...', last_used_at: '...', is_active: true }] },
-      },
-      {
-        method: 'POST',
-        path: '/profile/api-tokens',
-        description: 'Create a new API token — token value is returned once and cannot be retrieved again',
-        requestBody: { name: 'My automation token' },
-        responseExample: { token: { id: 'uuid', name: 'My automation token', token: 'pt_xxxxxxxxxxxxxxxx' } },
-      },
-      {
-        method: 'DELETE',
-        path: '/profile/api-tokens/:id',
-        description: 'Revoke an API token — immediately invalidates all requests using this token',
-        responseExample: { success: true },
-      },
-    ],
-  },
+  Imports: { icon: FileText, summary: 'Import pre-existing assessment data.', items: [
+    { method: 'POST', path: '/projects/:id/findings', description: 'Import findings into an owned project.' },
+    { method: 'GET', path: '/projects/:id/findings', description: 'List project findings.' },
+    { method: 'POST', path: '/reports', description: 'Submit an existing Nmap XML report for import. Requires project_id and xml_content.' },
+  ] },
   Profile: {
     icon: Users,
     summary: 'Read and update your own user profile information.',
@@ -456,35 +315,19 @@ const quickstartSteps = [
     step: '1',
     title: 'Get your API token',
     description: 'Go to Settings → API Tokens and create a new token. Copy the value immediately — it is shown only once.',
-    code: '# Store it somewhere safe\nexport PENDOC_TOKEN="pt_xxxxxxxxxxxxxxxx"',
+    code: '# Store it somewhere safe\nexport PENDOC_TOKEN="pd_xxxxxxxxxxxxxxxx"',
   },
   {
     step: '2',
-    title: 'Create a project',
-    description: 'Every vulnerability, file, and report lives inside a project.',
-    code: `curl -X POST "${functionUrl('api')}/projects" \\
-  -H "x-api-token: $PENDOC_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{"name":"Q3 External Assessment","environment":"external","model_external":"black_box"}'`,
+    title: 'Find a project',
+    description: 'Copy a project ID from items. Continue with next_offset when present.',
+    code: `curl "${functionUrl('api')}/catalog?collection=projects&limit=25" -H "x-api-token: $PENDOC_TOKEN"`,
   },
   {
     step: '3',
-    title: 'Add a vulnerability',
-    description: 'Record a finding with full CVSS, OWASP classification, and remediation guidance.',
-    code: `curl -X POST ".../api/vulnerabilities" \\
-  -H "x-api-token: $PENDOC_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{"project_id":"<project-uuid>","title":"SQL Injection","severity":"critical","status":"open","remediation":"Use parameterised queries."}'`,
-  },
-  {
-    step: '4',
-    title: 'Generate a report',
-    description: 'Produce a professional HTML pentest report from all project findings.',
-    code: `curl -X POST ".../api/generate-report" \\
-  -H "x-api-token: $PENDOC_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{"project_id":"<project-uuid>","format":"html","lang":"en"}' \\
-  -o report.html`,
+    title: 'Review saved reports',
+    description: 'Replace PROJECT_ID with an ID returned by the first request.',
+    code: `curl "${functionUrl('api')}/catalog?collection=reports&project_id=$PROJECT_ID" -H "x-api-token: $PENDOC_TOKEN"`,
   },
 ];
 
@@ -552,15 +395,13 @@ export default function ApiDocs() {
               </div>
               <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">PenDoc REST API</h1>
               <p className="text-lg text-muted-foreground leading-relaxed mb-6">
-                The PenDoc API gives you programmatic access to your entire workspace — projects, vulnerabilities,
-                files, clients, reports, AI features, and client portal management. Use it to build integrations,
-                automate import pipelines from scanners, trigger AI analysis, and deliver reports without manual steps.
+                Manage projects, review findings and query the report inventory. For agent setup, open the <Link className="underline" to="/docs#agents">MCP guide</Link>.
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
                 {[
                   { icon: Shield, label: 'Token-based auth', sub: 'x-api-token header' },
                   { icon: Code, label: 'RESTful JSON', sub: 'application/json' },
-                  { icon: Zap, label: 'AI endpoints', sub: 'DeepSeek · OpenAI' },
+                  { icon: Book, label: 'Paged catalog', sub: 'Projects · Findings · Reports' },
                   { icon: Terminal, label: 'curl-friendly', sub: 'Standard HTTP' },
                 ].map(({ icon: Icon, label, sub }) => (
                   <div key={label} className="rounded-xl border border-border bg-muted/20 p-3 flex flex-col gap-1">
@@ -584,9 +425,9 @@ export default function ApiDocs() {
                   Generate tokens in <strong>Settings → API Tokens</strong>. Token values are displayed once — store them immediately.
                 </p>
                 <div className="bg-muted/40 rounded-lg border border-border p-3 font-mono text-sm relative group">
-                  <code>x-api-token: pt_xxxxxxxxxxxxxxxx</code>
+                  <code>x-api-token: pd_xxxxxxxxxxxxxxxx</code>
                   <Button size="icon" variant="ghost" className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={() => copyCode('x-api-token: pt_xxxxxxxxxxxxxxxx', 'auth-header')}>
+                    onClick={() => copyCode('x-api-token: pd_xxxxxxxxxxxxxxxx', 'auth-header')}>
                     {copiedCode === 'auth-header' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   </Button>
                 </div>
@@ -601,9 +442,9 @@ export default function ApiDocs() {
                   <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
                     <div className="font-semibold mb-1 flex items-center gap-1.5 text-amber-400">
                       <AlertTriangle className="h-3.5 w-3.5" />
-                      Debug header
+                      Authentication errors
                     </div>
-                    <p className="text-xs text-muted-foreground">Add <code className="bg-muted px-1 rounded">x-debug-auth: 1</code> to receive an auth failure reason in the response body during development. Remove in production.</p>
+                    <p className="text-xs text-muted-foreground">For HTTP 401, check that the token is active and belongs to this deployment.</p>
                   </div>
                 </div>
               </div>
@@ -615,7 +456,7 @@ export default function ApiDocs() {
                 <Zap className="h-5 w-5 text-primary" />
                 Quickstart
               </h2>
-              <p className="text-muted-foreground text-sm mb-4">From zero to a generated pentest report in four API calls.</p>
+              <p className="text-muted-foreground text-sm mb-4">Find a project and review its report inventory.</p>
               <div className="space-y-3">
                 {quickstartSteps.map(({ step, title, description, code }) => (
                   <div key={step} className="border border-border rounded-xl overflow-hidden">
@@ -666,10 +507,7 @@ export default function ApiDocs() {
                 <div>
                   <h3 className="font-semibold mb-2">Pagination</h3>
                   <p className="text-muted-foreground">
-                    List endpoints return all records for your account by default. For large datasets, filter by
-                    <code className="bg-muted px-1 rounded mx-1">project_id</code> to reduce result size.
-                    Pagination via <code className="bg-muted px-1 rounded">limit</code> and <code className="bg-muted px-1 rounded">offset</code> parameters
-                    is supported on vulnerability list endpoints.
+                    Use <code>/catalog</code> for paged reads. Set limit (1–100, default 25) and offset (default 0). Continue with next_offset until it is null. Legacy lists use the deployment's database row limit.
                   </p>
                 </div>
               </div>
@@ -779,11 +617,8 @@ export default function ApiDocs() {
                         ['201', 'blue', 'Created', 'Resource created successfully'],
                         ['400', 'amber', 'Bad Request', 'Missing or invalid parameters in body'],
                         ['401', 'red', 'Unauthorized', 'Missing or invalid x-api-token header'],
-                        ['403', 'red', 'Forbidden', 'Authenticated, but no access to this resource'],
                         ['404', 'red', 'Not Found', 'Resource ID does not exist or is not accessible'],
-                        ['429', 'amber', 'Rate Limited', 'Too many requests — back off with exponential retry'],
                         ['500', 'red', 'Server Error', 'Unexpected internal error — contact support if persistent'],
-                        ['502', 'red', 'AI Unavailable', 'AI provider failed — retry or check /ai-* endpoint status'],
                       ].map(([code, color, meaning, cause]) => (
                         <tr key={code}>
                           <td className="py-2 pr-4">
@@ -830,45 +665,10 @@ export default function ApiDocs() {
               </div>
             </section>
 
-            {/* Rate Limits & Best Practices */}
-            <section>
-              <h2 className="text-2xl font-bold mb-4 flex items-center gap-2">
-                <Zap className="h-5 w-5 text-primary" />
-                Rate Limits &amp; Best Practices
-              </h2>
-              <div className="bg-card border border-border rounded-xl p-6 space-y-5 text-sm">
-                <div className="grid sm:grid-cols-3 gap-4">
-                  {[
-                    { label: 'Standard endpoints', limit: '120 req / min', note: 'Per API token' },
-                    { label: 'AI endpoints', limit: '10 req / min', note: '/generate-* · /ai-*' },
-                    { label: 'Scanner imports', limit: '30 req / min', note: '/process-*' },
-                  ].map(({ label, limit, note }) => (
-                    <div key={label} className="rounded-lg border border-border bg-muted/20 p-3">
-                      <div className="text-xs text-muted-foreground mb-1">{label}</div>
-                      <div className="font-bold text-primary">{limit}</div>
-                      <div className="text-xs text-muted-foreground mt-0.5">{note}</div>
-                    </div>
-                  ))}
-                </div>
-                <div>
-                  <h3 className="font-semibold mb-2">When rate-limited (429)</h3>
-                  <p className="text-muted-foreground">
-                    Back off with exponential jitter. Start at 1 second, double on each retry, cap at 60 seconds.
-                    The <code className="bg-muted px-1 rounded">Retry-After</code> header indicates the minimum wait time.
-                  </p>
-                </div>
-                <div>
-                  <h3 className="font-semibold mb-2">Best practices</h3>
-                  <ul className="text-muted-foreground space-y-1.5 list-disc pl-5">
-                    <li>Filter vulnerabilities by <code className="bg-muted px-1 rounded">project_id</code> to avoid fetching your entire workspace on every call</li>
-                    <li>Store tokens in a secrets manager — never commit them to version control</li>
-                    <li>Create a separate token per integration — makes rotation and audit easier</li>
-                    <li>Client portal tokens (<code className="bg-muted px-1 rounded">cpt_</code> prefix) are separate from API tokens and cannot be used for API calls</li>
-                    <li>AI endpoints may take 5–30 s depending on model load — use async patterns and avoid tight retry loops</li>
-                    <li>Use <code className="bg-muted px-1 rounded">export-project</code> for full project backups before bulk updates or migrations</li>
-                  </ul>
-                </div>
-              </div>
+            <section className="rounded-xl border bg-card p-6">
+              <h2 className="text-xl font-semibold">Agent access</h2>
+              <p className="mt-2 text-muted-foreground">The stdio MCP adapter connects to this API using a token stored by your agent client. Report generation uses a separate authenticated Edge Function.</p>
+              <Link className="mt-3 inline-block text-primary underline" to="/docs#agents">Installation and tool permissions</Link>
             </section>
 
           </div>

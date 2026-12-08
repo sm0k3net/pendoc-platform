@@ -354,7 +354,7 @@ export default function ClientDashboard() {
                 </div>
               </SheetContent>
             </Sheet>
-            <Building2 className="h-5 w-5 text-primary" />
+            <img src="/pendoc-mark.svg" alt="PenDoc" className="h-5 w-5 text-primary" />
             <span className="font-semibold text-sm truncate max-w-[150px]">{clientName}</span>
           </div>
           <div className="flex items-center gap-1">
@@ -460,7 +460,7 @@ export default function ClientDashboard() {
       {/* Header */}
       <header className="h-14 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 flex items-center justify-between px-4 lg:px-6">
         <div className="flex items-center gap-3">
-          <Building2 className="h-5 w-5 text-primary" />
+          <img src="/pendoc-mark.svg" alt="PenDoc" className="h-5 w-5 text-primary" />
           <span className="font-semibold">{clientName}</span>
           <span className="text-sm text-muted-foreground">• {t.clientPortal.title}</span>
         </div>

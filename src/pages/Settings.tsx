@@ -205,7 +205,7 @@ export default function Settings() {
           {t.ui?.backToDashboard || 'Back to Dashboard'}
         </Button>
         <div className="flex items-center gap-2 ml-4 min-w-0">
-          <Shield className="h-5 w-5 text-primary" />
+          <img src="/pendoc-mark.svg" alt="PenDoc" className="h-5 w-5 text-primary" />
           <div className="min-w-0">
             <div className="font-bold truncate">{t.settings.title}</div>
             <div className="hidden sm:block text-xs text-muted-foreground">Personal preferences, security, notifications, and activity</div>

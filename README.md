@@ -29,3 +29,7 @@ For database reset, server deployment, optional integrations, backups and the cl
 ## License and contributions
 
 Apache-2.0. See [LICENSE](LICENSE), [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## MCP integration
+
+Connect an MCP client to PenDoc. [English](integrations/mcp/README.md) | [Russian](integrations/mcp/README.ru.md)

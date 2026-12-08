@@ -172,7 +172,7 @@ export default function ClientSettings() {
           <Button variant="ghost" size="icon" onClick={() => navigate('/client')}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <Shield className="h-5 w-5 text-primary" />
+          <img src="/pendoc-mark.svg" alt="PenDoc" className="h-5 w-5 text-primary" />
           <span className="font-semibold">Client Settings</span>
         </div>
         <div className="flex items-center gap-2">

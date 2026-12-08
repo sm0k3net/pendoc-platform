@@ -176,7 +176,7 @@ const translations = {
     owasp: 'OWASP',
     cvss: 'CVSS',
     owaspComplianceChecklists: 'OWASP Compliance Checklists',
-    assessmentStandards: 'Assessment Standards & Scoring',
+    assessmentStandards: 'Methodology references',
     assessmentProvider: 'Assessment Provider',
     assessedOrganization: 'Assessed Organization',
     engagementModels: 'Engagement Model',
@@ -198,7 +198,7 @@ const translations = {
     status: 'Status',
     count: 'Count',
     found: 'Found',
-    notFound: 'Not Found',
+    notFound: 'No linked finding',
     
     // Severity & Likelihood Definitions
     severityLevels: 'Severity Levels',
@@ -337,7 +337,7 @@ const translations = {
     owasp: 'OWASP',
     cvss: 'CVSS',
     owaspComplianceChecklists: 'Контрольные списки соответствия OWASP',
-    assessmentStandards: 'Стандарты и система оценки',
+    assessmentStandards: 'Справочные методики',
     assessmentProvider: 'Исполнитель оценки',
     assessedOrganization: 'Проверяемая организация',
     engagementModels: 'Модель тестирования',
@@ -359,7 +359,7 @@ const translations = {
     status: 'Статус',
     count: 'Количество',
     found: 'Найдено',
-    notFound: 'Не найдено',
+    notFound: 'Нет связанной находки',
     
     // Severity & Likelihood Definitions
     severityLevels: 'Уровни критичности',
@@ -699,7 +699,7 @@ function getUsedStandards(project: Project, owaspCategories: string[], lang: Lan
     'OWASP Testing Guide',
     'NIST SP 800-115',
     'OSSTMM',
-    'NIST CVSS v3.1',
+    'FIRST CVSS v3.1',
   ];
 
   if (owaspCategories.includes('web')) standards.push(lang === 'ru' ? 'OWASP Top 10 (Web)' : 'OWASP Top 10 (Web)');
@@ -788,6 +788,43 @@ function generateOwaspChecklist(vulnerabilities: Vulnerability[], category: stri
   return html;
 }
 
+const reportPolicy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`;
+function reportColor(value: string | undefined, fallback: string) {
+  return value && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value) ? value : fallback;
+}
+
+const pendocLogo = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJQZW5Eb2MiPgogIDxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSI5NCIgaGVpZ2h0PSI5NCIgcng9IjE5IiBmaWxsPSIjZGRmYWYyIi8+CiAgPHBhdGggZmlsbD0iIzA3NTM1NiIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTcgMzEgMzggMTBoMjBjMTYgMCAyNSAxMSAyNSAyNVM3MiA2MSA1OCA2MUg0NUwxNyA3NlptNS0xaDE1VjE1Wm0yNC00djIwaDExYzYgMCAxMC00IDEwLTEwcy00LTEwLTEwLTEwWk0xNyA4MGwyOC0xNXYyMUgyMmMtMyAwLTUtMi01LTZaIi8+Cjwvc3ZnPgo=';
+
+function executiveReport(project: Project, findings: Vulnerability[], lang: Language): string {
+  const ru = lang === 'ru';
+  const t = translations[lang];
+  const title = ru ? 'Резюме для руководства' : 'Executive brief';
+  const ordered = findings.map(f => ({ finding: f, priority: getPriorityMeta(f, lang) }))
+    .sort((a, b) => b.priority.score - a.priority.score || a.finding.id.localeCompare(b.finding.id));
+  const branding = { ...project.branding, ...project.client?.branding };
+  const owner = branding.assessor_company_name || 'PenDoc';
+  const logo = branding.assessor_company_logo_url || (owner === 'PenDoc' ? pendocLogo : '');
+  const target = branding.target_display_name || project.client?.company_name;
+  const rows = ordered.slice(0, 5).map(({ finding, priority }) => `<tr><th scope="row">${escapeHtml(finding.title)}</th><td>${escapeHtml(getSeverityLabel(finding.severity, lang))}</td><td>${escapeHtml(priority.label)}</td><td>${escapeHtml(priority.window)}</td></tr>`).join('');
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">${reportPolicy}<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(project.name)} · ${title}</title>
+    <style>
+    *{box-sizing:border-box}body{margin:auto;max-width:58rem;padding:clamp(1rem,5vw,3rem);color:#152d33;background:white;font:16px/1.55 system-ui,sans-serif}
+    header{border-top:6px solid #075356;border-bottom:1px solid #c5d9d5;padding:1.5rem 0}header p{margin:.5rem 0}header img{vertical-align:middle;width:36px;height:36px;object-fit:contain;margin-right:.6rem}
+    h1{font-size:clamp(2rem,5vw,3.4rem);letter-spacing:-.045em;line-height:1.1;margin:1.2rem 0 .6rem}h2{font-size:1.3rem;margin:2rem 0 .65rem}
+    table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{text-align:left;padding:.65rem;border-bottom:1px solid #c5d9d5;overflow-wrap:anywhere}thead{background:#edf7f4}
+    .counts{display:flex;gap:.8rem;flex-wrap:wrap}.counts div{flex:1;min-width:7rem;border-left:3px solid #287f73;padding-left:.65rem}dt{font-size:.85rem}dd{margin:0;font-size:1.65rem;font-weight:650}
+    footer{margin-top:2rem;border-top:1px solid #c5d9d5;padding-top:1rem;font-size:.85rem} @page{size:A4;margin:16mm}@media print{body{padding:0;font-size:10pt}h2{break-after:avoid}tr{break-inside:avoid}}
+    </style></head><body><header><p>${logo ? '<img alt="" src="' + escapeHtml(logo) + '">' : ''}${escapeHtml(owner)}</p><h1>${title}</h1><strong>${escapeHtml(project.name)}</strong>${target ? ' · '+escapeHtml(target) : ''}
+    <p>${t.assessmentPeriod}: ${formatDate(project.start_date,lang)} – ${formatDate(project.end_date,lang)}</p></header>
+    <h2>${ru ? 'Активные находки' : 'Active findings'}</h2><dl class="counts">
+    ${[['total',t.total],['critical',t.critical],['high',t.high]].map(([key,label]) => '<div><dt>'+label+'</dt><dd>'+(key==='total'? findings.length: findings.filter(f=>f.severity===key).length)+'</dd></div>').join('')}</dl>
+    <h2>${ru ? 'Приоритеты исправления' : 'Remediation priorities'}</h2>
+    ${rows ? `<p>${ru ? 'Показаны первые' : 'Showing'} ${Math.min(5,findings.length)} / ${findings.length}. ${ru ? 'Приоритет учитывает критичность, вероятность и CVSS. Сроки рекомендательные.' : 'Priority combines severity, likelihood and CVSS. Timeframes are recommendations.'}</p>
+    <table><thead><tr><th>${t.title}</th><th>${t.severity}</th><th>${ru?'Приоритет':'Priority'}</th><th>${ru?'Срок':'Timeframe'}</th></tr></thead><tbody>${rows}</tbody></table>` :
+    '<p>'+(ru?'На дату подготовки в выборке нет активных находок.':'There are no active findings in this selection on the issue date.')+'</p>'}
+    <footer>${t.reportGeneratedOn} ${new Date().toLocaleDateString(lang)}${branding.show_confidential === false ? '' : ' · '+escapeHtml(branding.confidentiality_text || t.confidentialNotice)}</footer></body></html>`;
+}
+
 function generateReport(project: Project, vulnerabilities: Vulnerability[], lang: Language = 'en'): string {
   const t = translations[lang];
   const htmlLang = lang === 'ru' ? 'ru' : 'en';
@@ -815,10 +852,10 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
   const projectBranding = project.branding || {};
   const clientBranding = project.client?.branding || {};
   const branding = { ...projectBranding, ...clientBranding };
-  const primaryColor = branding.primary_color || '#10b981';
-  const secondaryColor = branding.secondary_color || '#0f172a';
-  const accentColor = branding.accent_color || '#3b82f6';
-  const fontFamily = branding.font_family || 'Inter';
+  const primaryColor = reportColor(branding.primary_color, '#10b981');
+  const secondaryColor = reportColor(branding.secondary_color, '#0f172a');
+  const accentColor = reportColor(branding.accent_color, '#3b82f6');
+  const fontFamily = branding.font_family && /^[a-zA-Z0-9 -]{1,64}$/.test(branding.font_family) ? branding.font_family : 'Inter';
   const reportTitle = branding.report_title || t.penetrationTestReport;
   const reportSubtitle = branding.report_subtitle || t.securityAssessmentFindings;
   const coverImageUrl = branding.cover_image_url || '';
@@ -826,7 +863,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
   const targetCompanyName = branding.target_display_name || branding.company_name || project.client?.company_name || project.name || 'Client Environment';
   const targetCompanyLogo = branding.target_logo_url || branding.company_logo_url || project.client?.company_logo_url || '';
   const assessorCompanyName = branding.assessor_company_name || 'PenDoc';
-  const assessorCompanyLogo = branding.assessor_company_logo_url || '';
+  const assessorCompanyLogo = branding.assessor_company_logo_url || (assessorCompanyName === 'PenDoc' ? pendocLogo : '');
   const assessorCompanyWebsite = branding.assessor_company_website || '';
   const assessorContactEmail = branding.assessor_contact_email || '';
   const assessorContactPhone = branding.assessor_contact_phone || '';
@@ -871,6 +908,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
 <html lang="${htmlLang}">
 <head>
   <meta charset="UTF-8">
+  ${reportPolicy}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${t.penetrationTestReport} - ${escapeHtml(project.name)}</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Sans+3:wght@400;600;700&family=Roboto:wght@400;500;700&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
@@ -1737,6 +1775,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
     <div class="executive-summary-intro">
       <p>${t.executiveSummaryDescription} <strong>${stats.total} ${t.vulnerabilitiesIdentified}</strong></p>
       <p style="margin-top:10px;">${t.executiveRiskStatement}</p>
+      <p>${lang === 'ru' ? 'В выборку входят активные находки проекта на момент генерации. Закрытые, принятые, игнорируемые и ложные срабатывания исключены. Отсутствие связанной находки в чек-листе не подтверждает прохождение проверки.' : 'This snapshot covers active project findings at generation time. Fixed, accepted, ignored and false-positive findings are excluded. A checklist entry without a linked finding does not establish test coverage.'}</p>
     </div>
     <div class="summary-highlight-grid">
       <div class="summary-highlight-card">
@@ -1752,7 +1791,7 @@ function generateReport(project: Project, vulnerabilities: Vulnerability[], lang
       <div class="summary-highlight-card">
         <div class="summary-highlight-label">${t.total}</div>
         <div class="summary-highlight-value" style="color:var(--primary-color);">${stats.total}</div>
-        <div class="summary-highlight-copy">${lang === 'ru' ? 'Все находки, включённые в этот отчёт.' : 'Confirmed findings included in this engagement and reflected throughout the report.'}</div>
+        <div class="summary-highlight-copy">${lang === 'ru' ? 'Все находки, включённые в этот отчёт.' : 'Active findings included in this report.'}</div>
       </div>
     </div>
 
@@ -2328,9 +2367,12 @@ Deno.serve(async (req) => {
     // Use service role client for database operations
     const supabaseClient = createClient(supabaseUrl, supabaseServiceKey);
 
-    const { projectId, format = 'html', language = 'en', shareWithClient = false } = await req.json();
+    const { projectId, format = 'html', template = 'technical', language = 'en', shareWithClient = false } = await req.json();
     const lang: Language = language === 'ru' ? 'ru' : 'en';
 
+    if (!['executive', 'technical'].includes(template) || !['pdf', 'html'].includes(format) || typeof shareWithClient !== 'boolean') {
+      return Response.json({ error: 'Invalid report options' }, { status: 400, headers: corsHeaders });
+    }
     if (!projectId) {
       return new Response(JSON.stringify({ error: 'Project ID required' }), {
         status: 400,
@@ -2368,10 +2410,10 @@ Deno.serve(async (req) => {
       if (data.length < pageSize) break;
     }
 
-    const htmlContent = generateReport(project, vulnerabilities, lang);
+    const htmlContent = template === 'executive' ? executiveReport(project, vulnerabilities, lang) : generateReport(project, vulnerabilities, lang);
 
     // Save report to database
-    const reportName = `${project.name} - Report ${new Date().toISOString().split('T')[0]}`;
+    const reportName = `${project.name} - ${template === 'executive' ? (lang === 'ru' ? 'Резюме' : 'Executive brief') : 'Report'} ${new Date().toISOString().split('T')[0]}`;
     const { data: savedReport, error: saveError } = await supabaseClient
       .from('project_reports')
       .insert({
@@ -2379,7 +2421,7 @@ Deno.serve(async (req) => {
         created_by: user.id,
         name: reportName,
         html_content: htmlContent,
-        report_type: 'penetration_test',
+        report_type: template === 'executive' ? 'executive_summary' : 'penetration_test',
         client_visible: Boolean(shareWithClient),
         file_size: new TextEncoder().encode(htmlContent).length,
       })

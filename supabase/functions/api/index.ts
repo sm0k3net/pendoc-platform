@@ -1,10 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const FUNCTION_VERSION = 'api@2026-01-13.2';
+const FUNCTION_VERSION = 'api@2026-12-08';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-api-token',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Cache-Control': 'no-store',
   'Access-Control-Expose-Headers': 'x-function-version',
 };
 
@@ -48,98 +50,6 @@ async function sha256Hex(value: string): Promise<string> {
     .join('');
 }
 
-async function authenticateToken(token: string): Promise<AuthResult | null> {
-  const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-  const normalizedToken = normalizeApiToken(token);
-  if (!normalizedToken) return null;
-  const hashedToken = await sha256Hex(normalizedToken);
-
-
-  type TokenRow = {
-    id: string;
-    user_id: string;
-    is_active?: boolean | null;
-    expires_at?: string | null;
-  };
-
-  const tokenColumnsToTry = ['token_hash', 'token'] as const;
-  let row: TokenRow | null = null;
-  let matchedLegacyPlaintext = false;
-
-  // Preferred path: hashed token lookup in token_hash
-  {
-    const { data, error } = await supabase
-      .from('api_tokens')
-      .select('id, user_id, is_active, expires_at')
-      .eq('token_hash', hashedToken)
-      .maybeSingle();
-
-    if (error) {
-      const code = (error as { code?: string }).code;
-      const message = (error as { message?: string }).message || '';
-      if (code !== '42703' && !/column .* does not exist/i.test(message)) {
-        console.error('auth: hashed token lookup error', { code, message });
-        return null;
-      }
-    } else if (data) {
-      row = data as TokenRow;
-    }
-  }
-
-  // Legacy fallback path: plaintext token in legacy schemas/data
-  if (!row) {
-    for (const col of tokenColumnsToTry) {
-      const { data, error } = await supabase
-        .from('api_tokens')
-        .select('id, user_id, is_active, expires_at')
-        .eq(col, normalizedToken)
-        .maybeSingle();
-
-      if (error) {
-        // If the column doesn't exist (schema mismatch), try the other column.
-        const code = (error as { code?: string }).code;
-        const message = (error as { message?: string }).message || '';
-        console.error('auth: token lookup error', { col, code, message });
-        if (code === '42703' || /column .* does not exist/i.test(message)) {
-          continue;
-        }
-        return null;
-      }
-
-      if (!data) continue;
-      row = data as TokenRow;
-      matchedLegacyPlaintext = true;
-      break;
-    }
-  }
-
-  if (!row) return null;
-  if (row.is_active === false) return null;
-  if (row.expires_at) {
-    const expiresAt = Date.parse(row.expires_at);
-    if (!Number.isNaN(expiresAt) && expiresAt <= Date.now()) {
-      return null;
-    }
-  }
-
-  // Best-effort migration of legacy plaintext token storage to SHA-256
-  if (matchedLegacyPlaintext) {
-    await supabase
-      .from('api_tokens')
-      .update({ token_hash: hashedToken })
-      .eq('id', row.id);
-  }
-
-  // Update last used timestamp
-  await supabase
-    .from('api_tokens')
-    .update({ last_used_at: new Date().toISOString() })
-    .eq('id', row.id);
-
-  return { userId: row.user_id, tokenId: row.id };
-}
-
 async function authenticateTokenWithReason(token: string): Promise<AuthCheckResult> {
   const normalizedToken = normalizeApiToken(token);
   if (!normalizedToken) return { ok: false, reason: 'empty_token' };
@@ -154,7 +64,7 @@ async function authenticateTokenWithReason(token: string): Promise<AuthCheckResu
     expires_at?: string | null;
   };
 
-  const tokenColumnsToTry = ['token_hash', 'token'] as const;
+  const tokenColumnsToTry = /^[a-f0-9]{64}$/i.test(normalizedToken) ? ['token'] : ['token_hash', 'token'];
   let row: TokenRow | null = null;
   let matchedLegacyPlaintext = false;
   let sawSchemaMismatch = false;
@@ -194,7 +104,7 @@ async function authenticateTokenWithReason(token: string): Promise<AuthCheckResu
       if (error) {
         const code = (error as { code?: string }).code;
         const message = (error as { message?: string }).message || '';
-        console.error('auth: token lookup error', { col, code, message });
+        if (code !== '42703') console.error('Token lookup failed', { code });
         if (code === '42703' || /column .* does not exist/i.test(message)) {
           sawSchemaMismatch = true;
           continue;
@@ -293,6 +203,7 @@ Deno.serve(async (req) => {
   const pathParts = url.pathname.split('/').filter(Boolean);
   
   // Remove 'api' from path if present
+  if (pathParts[0] === 'functions' && pathParts[1] === 'v1') pathParts.splice(0, 2);
   if (pathParts[0] === 'api') {
     pathParts.shift();
   }
@@ -339,6 +250,32 @@ Deno.serve(async (req) => {
       return errorResponse('Invalid resource ID format', 400);
     }
 
+    if (pathParts.length > 4 || (subResourceId && !(resource === 'projects' && subResource === 'shares' && req.method === 'DELETE'))) {
+      return errorResponse('Not found', 404);
+    }
+    // Stable, bounded collections for reporting integrations. Legacy lists keep their response shape.
+    if (resource === 'catalog' && !resourceId && req.method === 'GET') {
+      const kind = url.searchParams.get('collection');
+      const projectId = url.searchParams.get('project_id');
+      const limitText = url.searchParams.get('limit') ?? '25';
+      const offsetText = url.searchParams.get('offset') ?? '0';
+      const limit = Number(limitText), offset = Number(offsetText);
+      if (!/^\d+$/.test(limitText) || !/^\d+$/.test(offsetText) || limit < 1 || limit > 100 || !Number.isSafeInteger(offset + limit)) {
+        return errorResponse('Expected limit 1–100 and a non-negative integer offset', 400);
+      }
+      if (!['projects', 'findings', 'reports'].includes(kind || '')) return errorResponse('Unknown collection', 400);
+      if (kind !== 'projects' && (!projectId || !UUID_RE.test(projectId))) return errorResponse('A project UUID is required', 400);
+      if (kind !== 'projects' && !await ownsProject(projectId)) return errorResponse('Not found', 404);
+      const query = kind === 'projects'
+        ? supabase.from('projects').select('id, name, updated_at').eq('user_id', userId)
+        : kind === 'findings'
+          ? supabase.from('vulnerabilities').select('id, title, severity, status, cvss_score, updated_at').eq('user_id', userId).eq('project_id', projectId)
+          : supabase.from('project_reports').select('id, name, report_type, is_archived, client_visible, created_at').eq('project_id', projectId);
+      const { data, error } = await query.order('id').range(offset, offset + limit);
+      if (error) throw error;
+      return jsonResponse({ items: data.slice(0, limit), next_offset: data.length > limit ? offset + limit : null });
+    }
+
     // PROJECTS
     if (resource === 'projects') {
       if (req.method === 'GET' && !resourceId) {
@@ -383,7 +320,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ project: data }, 201);
       }
 
-      if (req.method === 'PUT' && resourceId) {
+      if (req.method === 'PUT' && resourceId && !subResource) {
         // Update project
         const body = await req.json();
         const { data, error } = await supabase
@@ -401,7 +338,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ project: data });
       }
 
-      if (req.method === 'DELETE' && resourceId) {
+      if (req.method === 'DELETE' && resourceId && !subResource) {
         // Delete project
         const { error } = await supabase
           .from('projects')
@@ -554,6 +491,7 @@ Deno.serve(async (req) => {
 
       // Project shares
       if (resourceId && subResource === 'shares') {
+        if (!await ownsProject(resourceId)) return errorResponse('Not found', 404);
         if (req.method === 'GET') {
           const { data, error } = await supabase
             .from('shares')
@@ -588,7 +526,7 @@ Deno.serve(async (req) => {
           const { error } = await supabase
             .from('shares')
             .delete()
-            .eq('id', subResourceId)
+            .eq('id', subResourceId).eq('resource_type', 'project').eq('resource_id', resourceId)
             .eq('owner_id', userId);
 
           if (error) throw error;
@@ -599,7 +537,7 @@ Deno.serve(async (req) => {
 
     // FOLDERS
     if (resource === 'folders') {
-      if (req.method === 'GET' && resourceId) {
+      if (req.method === 'GET' && resourceId && !subResource) {
         const { data, error } = await supabase
           .from('folders')
           .select('*')
@@ -611,7 +549,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ folder: data });
       }
 
-      if (req.method === 'POST') {
+      if (req.method === 'POST' && !resourceId) {
         const body = await req.json();
         if (!await ownsProject(body.project_id) || !await folderBelongsToProject(body.parent_id, body.project_id)) {
           return errorResponse('Project or parent folder not found', 404);
@@ -631,7 +569,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ folder: data }, 201);
       }
 
-      if (req.method === 'PUT' && resourceId) {
+      if (req.method === 'PUT' && resourceId && !subResource) {
         const body = await req.json();
         if (body.parent_id !== undefined) {
           const { data: current, error } = await supabase.from('folders').select('project_id')
@@ -657,7 +595,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ folder: data });
       }
 
-      if (req.method === 'DELETE' && resourceId) {
+      if (req.method === 'DELETE' && resourceId && !subResource) {
         const { error } = await supabase
           .from('folders')
           .delete()
@@ -686,7 +624,7 @@ Deno.serve(async (req) => {
 
     // FILES
     if (resource === 'files') {
-      if (req.method === 'GET' && resourceId) {
+      if (req.method === 'GET' && resourceId && !subResource) {
         const { data, error } = await supabase
           .from('files')
           .select('*')
@@ -698,7 +636,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ file: data });
       }
 
-      if (req.method === 'POST') {
+      if (req.method === 'POST' && !resourceId) {
         const body = await req.json();
         if (!await ownsProject(body.project_id) || !await folderBelongsToProject(body.folder_id, body.project_id)) {
           return errorResponse('Project or folder not found', 404);
@@ -721,7 +659,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ file: data }, 201);
       }
 
-      if (req.method === 'PUT' && resourceId) {
+      if (req.method === 'PUT' && resourceId && !subResource) {
         const body = await req.json();
         if (body.folder_id !== undefined) {
           const { data: current, error } = await supabase.from('files').select('project_id')
@@ -748,7 +686,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ file: data });
       }
 
-      if (req.method === 'DELETE' && resourceId) {
+      if (req.method === 'DELETE' && resourceId && !subResource) {
         const { error } = await supabase
           .from('files')
           .delete()
@@ -761,10 +699,11 @@ Deno.serve(async (req) => {
     }
 
     // REPORTS - Upload Nmap XML
-    if (resource === 'reports') {
+    if (resource === 'reports' && !resourceId) {
       if (req.method === 'POST') {
         const body = await req.json();
-        
+        if (!await ownsProject(body.project_id) || !await folderBelongsToProject(body.folder_id, body.project_id)) return errorResponse('Not found', 404);
+
         // Forward to process-nmap function
         const response = await fetch(`${supabaseUrl}/functions/v1/process-nmap`, {
           method: 'POST',
@@ -849,7 +788,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ vulnerability: data }, 201);
       }
 
-      if (req.method === 'PUT' && resourceId) {
+      if (req.method === 'PUT' && resourceId && !subResource) {
         // Update vulnerability
         const body = await req.json();
         const updateData: Record<string, unknown> = {};
@@ -872,7 +811,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ vulnerability: data });
       }
 
-      if (req.method === 'DELETE' && resourceId) {
+      if (req.method === 'DELETE' && resourceId && !subResource) {
         // Delete vulnerability
         const { error } = await supabase
           .from('vulnerabilities')
@@ -886,6 +825,10 @@ Deno.serve(async (req) => {
 
       // Vulnerability comments
       if (resourceId && subResource === 'comments') {
+        const { data: finding, error: lookupError } = await supabase.from('vulnerabilities')
+          .select('id').eq('id', resourceId).eq('user_id', userId).maybeSingle();
+        if (lookupError) throw lookupError;
+        if (!finding) return errorResponse('Not found', 404);
         if (req.method === 'GET') {
           const { data, error } = await supabase
             .from('vulnerability_comments')
@@ -899,13 +842,20 @@ Deno.serve(async (req) => {
 
         if (req.method === 'POST') {
           const body = await req.json();
+          if (body.parent_id != null) {
+            if (typeof body.parent_id !== 'string' || !UUID_RE.test(body.parent_id)) return errorResponse('Invalid parent comment', 400);
+            const { data: parent, error: parentError } = await supabase.from('vulnerability_comments').select('id')
+              .eq('id', body.parent_id).eq('vulnerability_id', resourceId).maybeSingle();
+            if (parentError) throw parentError;
+            if (!parent) return errorResponse('Not found', 404);
+          }
           const { data, error } = await supabase
             .from('vulnerability_comments')
             .insert({
               user_id: userId,
               vulnerability_id: resourceId,
               content: body.content,
-              comment_type: body.comment_type || 'general',
+              comment_type: body.comment_type || 'comment',
               parent_id: body.parent_id || null,
             })
             .select()
@@ -964,7 +914,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ client: data }, 201);
       }
 
-      if (req.method === 'PUT' && resourceId) {
+      if (req.method === 'PUT' && resourceId && !subResource) {
         // Update client
         const body = await req.json();
         const updateData: Record<string, unknown> = {};
@@ -985,7 +935,7 @@ Deno.serve(async (req) => {
         return jsonResponse({ client: data });
       }
 
-      if (req.method === 'DELETE' && resourceId) {
+      if (req.method === 'DELETE' && resourceId && !subResource) {
         // Delete client
         const { error } = await supabase
           .from('clients')
@@ -1017,7 +967,7 @@ Deno.serve(async (req) => {
         if (req.method === 'GET') {
           const { data, error } = await supabase
             .from('client_stats')
-            .select('*')
+            .select('*').eq('user_id', userId)
             .eq('client_id', resourceId)
             .single();
 
@@ -1028,7 +978,7 @@ Deno.serve(async (req) => {
     }
 
     // PROFILE
-    if (resource === 'profile') {
+    if (resource === 'profile' && !resourceId) {
       if (req.method === 'GET') {
         // Get current user's profile
         const { data, error } = await supabase
@@ -1064,6 +1014,8 @@ Deno.serve(async (req) => {
 
     return errorResponse('Not found', 404);
   } catch (error: unknown) {
+    if (error instanceof SyntaxError) return errorResponse('Invalid JSON body', 400);
+    if ((error as { code?: string })?.code === 'PGRST116') return errorResponse('Not found', 404);
     console.error('API request failed', { code: (error as { code?: string })?.code });
     return errorResponse('Internal server error', 500);
   }

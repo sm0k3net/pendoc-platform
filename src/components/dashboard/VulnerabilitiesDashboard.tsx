@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { readPages } from '@/lib/readPages';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Bug, Shield, AlertTriangle, CheckCircle, XCircle, Clock, Filter, Loader2, ChevronDown, ChevronUp, Check, Search, Trash2, Info } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -67,6 +68,8 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
   const [vulnerabilities, setVulnerabilities] = useState<Vulnerability[]>([]);
   const [stats, setStats] = useState<VulnStats>({ total: 0, bySeverity: {}, byStatus: {} });
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [sortOrder, setSortOrder] = useState('risk');
   const [severityFilter, setSeverityFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [toolFilter, setToolFilter] = useState<string>('all');
@@ -83,34 +86,38 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
   const [availableTools, setAvailableTools] = useState<string[]>([]);
   const [viewingVulnId, setViewingVulnId] = useState<string | null>(null);
 
+  const requestNumber = useRef(0);
   const fetchVulnerabilities = useCallback(async () => {
+    const request = ++requestNumber.current;
     if (!user) return;
     setLoading(true);
+    setFailed(false);
     try {
-      let query = supabase
-        .from('vulnerabilities')
-        .select(`
-          id,
-          title,
-          severity,
-          status,
-          project_id,
-          created_at,
-          cvss_score,
-          tool,
-          status_reason,
-          projects!inner(name, user_id)
-        `)
-        .order('created_at', { ascending: false });
+      const data = await readPages((start, end) => {
+        let query = supabase
+          .from('vulnerabilities')
+          .select(`
+            id,
+            title,
+            severity,
+            status,
+            project_id,
+            created_at,
+            cvss_score,
+            tool,
+            status_reason,
+            projects!inner(name, user_id)
+          `)
+          .order('created_at', { ascending: false }).order('id');
 
-      if (projectId && projectId !== 'vulns') {
-        query = query.eq('project_id', projectId);
-      }
+        if (projectId && projectId !== 'vulns') {
+          query = query.eq('project_id', projectId);
+        }
 
-      const { data, error } = await query;
+        return query.range(start, end);
+      });
 
-      if (error) throw error;
-
+      if (request !== requestNumber.current) return;
       const formattedVulns = (data || []).map((v: any) => ({
         id: v.id,
         title: v.title,
@@ -160,15 +167,18 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
         byStatus,
       });
     } catch (error) {
+      if (request !== requestNumber.current) return;
+      setFailed(true);
       console.error('Error fetching vulnerabilities:', error);
       toast({ title: 'Error fetching vulnerabilities', variant: 'destructive', description: error instanceof Error ? error.message : 'Unknown error' });
     } finally {
-      setLoading(false);
+      if (request === requestNumber.current) setLoading(false);
     }
   }, [user, projectId]);
 
   useEffect(() => {
     fetchVulnerabilities();
+    return () => { requestNumber.current++; };
   }, [fetchVulnerabilities]);
 
   const initiateStatusChange = (ids: string | string[], newStatus: 'open' | 'fixed' | 'accepted' | 'ignored' | 'retest' | 'false_positive' | 'validated') => {
@@ -240,12 +250,18 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
     }
   };
 
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setDisplayCount(PAGE_SIZE);
+  }, [projectId, severityFilter, statusFilter, toolFilter, searchQuery, sortOrder]);
+
+  const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
   const filteredVulnerabilities = vulnerabilities.filter(v => {
     if (severityFilter !== 'all' && v.severity !== severityFilter) return false;
     if (statusFilter !== 'all' && v.status !== statusFilter) return false;
     if (toolFilter !== 'all' && v.tool !== toolFilter) return false;
     if (searchQuery) {
-      const query = searchQuery.toLowerCase();
+      const query = searchQuery.trim().toLowerCase();
       return (
         v.title.toLowerCase().includes(query) || 
         (v.project_name?.toLowerCase().includes(query)) ||
@@ -253,6 +269,10 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
       );
     }
     return true;
+  }).sort((a, b) => {
+    if (sortOrder === 'recent') return b.created_at.localeCompare(a.created_at);
+    return (severityRank[a.severity || ''] ?? 5) - (severityRank[b.severity || ''] ?? 5)
+      || (b.cvss_score ?? -1) - (a.cvss_score ?? -1) || b.created_at.localeCompare(a.created_at);
   });
 
   const displayedVulnerabilities = filteredVulnerabilities.slice(0, displayCount);
@@ -268,8 +288,9 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
     setSelectedIds(newSelection);
   };
 
+  const allDisplayedSelected = displayedVulnerabilities.length > 0 && displayedVulnerabilities.every(v => selectedIds.has(v.id));
   const toggleSelectAll = () => {
-    if (selectedIds.size === displayedVulnerabilities.length) {
+    if (allDisplayedSelected) {
       setSelectedIds(new Set());
     } else {
       setSelectedIds(new Set(displayedVulnerabilities.map(v => v.id)));
@@ -314,6 +335,8 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
     value,
     fill: STATUS_COLORS[name] || '#6b7280'
   }));
+
+  if (failed) return <div role="alert" className="p-6 space-y-3"><p>Unable to load the findings register.</p><Button onClick={fetchVulnerabilities}>Retry</Button></div>;
 
   if (loading) {
     return (
@@ -552,6 +575,7 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
               <SelectContent>
                 <SelectItem value="all">{t.ui?.all || 'All'}</SelectItem>
                 <SelectItem value="open">{t.vulnerability?.open || 'Open'}</SelectItem>
+                <SelectItem value="validated">Validated</SelectItem>
                 <SelectItem value="fixed">{t.vulnerability?.fixed || 'Fixed'}</SelectItem>
                 <SelectItem value="accepted">{t.vulnerability?.accepted || 'Accepted'}</SelectItem>
                 <SelectItem value="ignored">{t.vulnerability?.ignored || 'Ignored'}</SelectItem>
@@ -573,6 +597,12 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
             </Select>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2">
+            <span className="text-sm tabular-nums">{filteredVulnerabilities.length} / {vulnerabilities.length}</span>
+            <Select value={sortOrder} onValueChange={setSortOrder}><SelectTrigger aria-label="Sort findings" className="w-44 h-8"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="risk">Severity and CVSS</SelectItem><SelectItem value="recent">Most recent</SelectItem></SelectContent>
+            </Select>
+          </div>
           {/* Bulk Actions */}
           {selectedIds.size > 0 && (
             <div className="flex items-center gap-2 flex-wrap">
@@ -638,7 +668,7 @@ export function VulnerabilitiesDashboard({ projectId }: VulnerabilitiesDashboard
               </div>
               {displayedVulnerabilities.length > 0 && (
                 <Button variant="ghost" size="sm" onClick={toggleSelectAll} className="h-6 text-xs">
-                  {selectedIds.size === displayedVulnerabilities.length ? (
+                  {allDisplayedSelected ? (
                     <>{t.ui?.deselectAll || 'Deselect All'}</>
                   ) : (
                     <>{t.ui?.selectAll || 'Select All'}</>

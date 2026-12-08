@@ -15,7 +15,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
 
-    --primary: 160 84% 39%;
+    --primary: 173 76% 26%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 215 20% 95%;
@@ -24,7 +24,7 @@
     --muted: 215 20% 94%;
     --muted-foreground: 215 16% 47%;
 
-    --accent: 187 92% 41%;
+    --accent: 187 76% 29%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 84% 60%;
@@ -32,7 +32,7 @@
 
     --border: 215 20% 88%;
     --input: 215 20% 88%;
-    --ring: 160 84% 39%;
+    --ring: 173 76% 26%;
 
     --radius: 0.5rem;
 
@@ -358,4 +358,12 @@
 .ProseMirror .section-column:empty::before {
   content: "Type here...";
   @apply text-muted-foreground text-sm;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
 }

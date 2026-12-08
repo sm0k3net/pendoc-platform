@@ -104,7 +104,7 @@ export function DocsSidebar({ currentEntry }: DocsSidebarProps) {
       {/* Top: logo + language toggle */}
       <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-3">
         <Link to="/" className="flex items-center gap-2" onClick={closeMobile}>
-          <Shield className="h-5 w-5 text-primary" />
+          <img src="/pendoc-mark.svg" alt="PenDoc" className="h-5 w-5 text-primary" />
           <span className="font-bold tracking-tight">PenDoc</span>
         </Link>
         <button
